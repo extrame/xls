@@ -35,3 +35,16 @@ func (x *Xf8) formatNo() uint16 {
 type st_xf_data interface {
 	formatNo() uint16
 }
+
+// fontHolder is an XF record that names the font of the cells it formats.
+type fontHolder interface {
+	fontIndex() uint16
+}
+
+func (x *Xf5) fontIndex() uint16 {
+	return x.Font
+}
+
+func (x *Xf8) fontIndex() uint16 {
+	return x.Font
+}

@@ -110,3 +110,26 @@ func rkNumber(rk RK) (float64, bool) {
 	}
 	return f, true
 }
+
+// Style returns the style of the given column and whether the cell carries one.
+// A cell that stores no XF record, such as a hyperlink, has no style.
+func (r *Row) Style(i int) (CellStyle, bool) {
+	if i < 0 || i > 0xFFFF {
+		return CellStyle{}, false
+	}
+	serial := uint16(i)
+	ch, ok := r.cols[serial]
+	if !ok {
+		for _, v := range r.cols {
+			if v.FirstCol() <= serial && v.LastCol() >= serial {
+				ch = v
+				break
+			}
+		}
+	}
+	styled, ok := ch.(styledCell)
+	if !ok {
+		return CellStyle{}, false
+	}
+	return r.wb.Style(styled.xfIndex(serial)), true
+}
