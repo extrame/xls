@@ -8,10 +8,11 @@ Thanks for contributions from Tamás Gulácsi @tgulacsi, @flyin9.
 
 # Maintenance status
 
-A change in my job means I no longer work with spreadsheet files as often as before, which has made maintaining this library difficult. Thanks to AI, I'm picking the work up again: a new round of fixes for the long-standing issues and pull requests in this repository is on the way.
+A change in my job meant I no longer worked with spreadsheet files as often as before, which made maintaining this library difficult. The library is maintained again: a round of fixes for the long-standing issues and pull requests of this repository has landed, cell values are rendered with the number format the file stores, and a workbook can be written as well as read. New reports are looked at, so please open an issue with the file that fails when you hit a problem.
 
 # Known limitations
 
+* This package reads BIFF5, BIFF7 and BIFF8 `.xls` files only. `.xlsx` (OOXML) and `.doc` (the Word binary format) are different formats and are not supported: a `.doc` file uses the same OLE2 container, but its document stream needs a parser of its own.
 * Built-in number format ids 27-36 and 50-58 are locale dependent date and time formats. A BIFF file stores only the id, not the pattern, so the pattern is decided by the regional settings of the application that wrote the file. These cells are rendered as a neutral `yyyy/m/d` date instead of a region specific one. Per-cell formats (ids 164 and above) are rendered exactly.
 * Text encoding of BIFF5 and BIFF7 workbooks is taken from the CODEPAGE record of the file. The charset argument of **Open** is only used when that record is missing or names an unknown codepage, and Windows-1251 remains the fallback. BIFF8 files mark every string as UTF-16 or Latin-1, so they need no charset.
 * The BIFF8 specification allows 256 columns per sheet, and Excel stays inside that limit, but writers outside the specification do produce wider rows. Columns are counted in a 16 bit field, so a wider row reads back as a whole. `Row.LastCol` returns the column bound stored in the file, and writers disagree on whether that bound is the last column index or the column count, so scan with `for i := row.FirstCol(); i <= row.LastCol(); i++`.
