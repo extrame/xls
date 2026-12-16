@@ -111,3 +111,30 @@ func TestFormatDateTime(t *testing.T) {
 		}
 	}
 }
+
+// Excel counts a 29th of February 1900 that never existed, so the serials below
+// 60 are counted from 1899-12-31 while the later ones start at 1899-12-30.
+// Counting every serial from 1899-12-30 put the first two months of 1900 one day
+// early.
+func TestTimeFromExcelTime1900(t *testing.T) {
+	cases := []struct {
+		serial float64
+		want   string
+	}{
+		{1, "1900-01-01"},
+		{42, "1900-02-11"},
+		{59, "1900-02-28"},
+		{61, "1900-03-01"},
+		{42005, "2015-01-01"},
+		{44927, "2023-01-01"},
+	}
+	for _, c := range cases {
+		if got := timeFromExcelTime(c.serial, false).Format("2006-01-02"); got != c.want {
+			t.Errorf("timeFromExcelTime(%v) = %s, want %s", c.serial, got, c.want)
+		}
+	}
+	// The 1904 date system has no missing day, so it keeps its own epoch.
+	if got := timeFromExcelTime(0, true).Format("2006-01-02"); got != "1904-01-01" {
+		t.Errorf("1904 system serial 0 = %s, want 1904-01-01", got)
+	}
+}

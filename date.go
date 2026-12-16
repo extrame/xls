@@ -68,10 +68,24 @@ func doTheFliegelAndVanFlandernAlgorithm(jd int) (day, month, year int) {
 	return d, m, y
 }
 
+// excelTimeDuration returns the time elapsed since the start of the serial day.
+func excelTimeDuration(excelTime float64) time.Duration {
+	intPart := int64(excelTime)
+	floatPart := excelTime - float64(intPart)
+	const dayNanoSeconds = 24 * 60 * 60 * 1000 * 1000 * 1000
+	return time.Duration(intPart)*24*time.Hour + time.Duration(dayNanoSeconds*floatPart)
+}
+
 // Convert an excelTime representation (stored as a floating point number) to a time.Time.
 func timeFromExcelTime(excelTime float64, date1904 bool) time.Time {
 	var date time.Time
 	var intPart int64 = int64(excelTime)
+	// Serial 60 is the 29th of February 1900, a day Excel counts but that never
+	// existed. The serials before it are counted from 1899-12-31, which is why
+	// counting them from the 1899-12-30 used below lands one day early.
+	if !date1904 && intPart >= 0 && intPart < 60 {
+		return time.Date(1899, 12, 31, 0, 0, 0, 0, time.UTC).Add(excelTimeDuration(excelTime))
+	}
 	// Excel uses Julian dates prior to March 1st 1900, and
 	// Gregorian thereafter.
 	if intPart <= 61 {
