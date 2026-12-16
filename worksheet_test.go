@@ -377,3 +377,97 @@ func TestSheetParseStopsAtNextSheet(t *testing.T) {
 		t.Fatalf("second sheet col 0 = %q, want 2.71", got)
 	}
 }
+
+// rkIntegerScaled encodes a whole number that is stored divided by 100.
+func rkIntegerScaled(value int32) RK {
+	return RK(uint32(value)<<2 | 3)
+}
+
+// rkFloat encodes an RK cell that holds the high 30 bits of a float64, which is
+// all the format keeps; scaled stores the value divided by 100.
+func rkFloat(value float64, scaled bool) RK {
+	rk := uint32(math.Float64bits(value)>>32) &^ 0x3
+	if scaled {
+		rk |= 1
+	}
+	return RK(rk)
+}
+
+// rkRest builds the XF and RK fields a single cell record carries.
+func rkRest(rk RK) []byte {
+	rest := make([]byte, 6)
+	binary.LittleEndian.PutUint32(rest[2:], uint32(rk))
+	return rest
+}
+
+// Excel stores most numbers in RK records: one field carries either a small
+// integer or the high 30 bits of a float, with an optional division by 100.
+func TestSheetReadsRkCells(t *testing.T) {
+	ws := &WorkSheet{wb: &WorkBook{Formats: map[uint16]*Format{}}}
+	ws.parse(bytes.NewReader(sheetStream(
+		rowRecord(0, 0, 2),
+		cellRecord(0x27E, 0, 0, rkRest(rkInteger(42))),
+		cellRecord(0x27E, 0, 1, rkRest(rkIntegerScaled(12345))),
+		cellRecord(0x27E, 0, 2, rkRest(rkFloat(3.25, false))),
+	)))
+
+	want := []string{"42", "123.45", "3.25"}
+	for i, text := range want {
+		if got := ws.Row(0).Col(i); got != text {
+			t.Errorf("col %d = %q, want %q", i, got, text)
+		}
+	}
+	for i, value := range []float64{42, 123.45, 3.25} {
+		if got, ok := ws.Row(0).cellNumber(i); !ok || got != value {
+			t.Errorf("cellNumber(%d) = %v, %v, want %v", i, got, ok, value)
+		}
+	}
+}
+
+// A MULRK record packs a run of RK cells that share one row into one record.
+func TestSheetReadsMulrkCells(t *testing.T) {
+	ws := &WorkSheet{wb: &WorkBook{Formats: map[uint16]*Format{}}}
+	ws.parse(bytes.NewReader(sheetStream(
+		rowRecord(0, 4, 6),
+		mulrkRecord(0, 4,
+			XfRk{Rk: rkInteger(1)},
+			XfRk{Rk: rkIntegerScaled(200)},
+			XfRk{Rk: rkFloat(0.5, false)},
+		),
+	)))
+
+	want := []string{"1", "2", "0.5"}
+	for i, text := range want {
+		if got := ws.Row(0).Col(4 + i); got != text {
+			t.Errorf("col %d = %q, want %q", 4+i, got, text)
+		}
+	}
+	if got := ws.Row(0).Col(3); got != "" {
+		t.Errorf("col 3 = %q, want blank", got)
+	}
+	for i, value := range []float64{1, 2, 0.5} {
+		if got, ok := ws.Row(0).cellNumber(4 + i); !ok || got != value {
+			t.Errorf("cellNumber(%d) = %v, %v, want %v", 4+i, got, ok, value)
+		}
+	}
+}
+
+// A cell the file stores as text stays text even when its characters are
+// digits: the record tells the kinds apart, so a reader must not guess.
+func TestDigitTextCellStaysText(t *testing.T) {
+	ws := &WorkSheet{wb: &WorkBook{Formats: map[uint16]*Format{}, sst: []string{"123", "1.5"}}}
+	ws.parse(bytes.NewReader(sheetStream(
+		rowRecord(0, 0, 1),
+		cellRecord(0xFD, 0, 0, []byte{0, 0}, []byte{0, 0, 0, 0}),
+		cellRecord(0xFD, 0, 1, []byte{0, 0}, []byte{1, 0, 0, 0}),
+	)))
+
+	for i, text := range []string{"123", "1.5"} {
+		if got := ws.Row(0).Col(i); got != text {
+			t.Errorf("col %d = %q, want %q", i, got, text)
+		}
+		if value, ok := ws.Row(0).cellNumber(i); ok {
+			t.Errorf("cellNumber(%d) = %v, want no number", i, value)
+		}
+	}
+}
