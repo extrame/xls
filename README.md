@@ -18,6 +18,21 @@ A change in my job meant I no longer worked with spreadsheet files as often as b
 * The BIFF8 specification allows 256 columns per sheet, and Excel stays inside that limit, but writers outside the specification do produce wider rows. Columns are counted in a 16 bit field, so a wider row reads back as a whole. `Row.LastCol` returns the column bound stored in the file, and writers disagree on whether that bound is the last column index or the column count, so scan with `for i := row.FirstCol(); i <= row.LastCol(); i++`.
 * A worksheet is read into memory as a whole the first time it is accessed, so the heap grows with the amount of data on that sheet rather than with the number of rows actually read. Each sheet is parsed once, and the shared string table is decoded at **Open** and reused by every cell that refers to it. Read one sheet at a time and let the others stay unparsed when a workbook is very large.
 
+# Formulas and hyperlinks
+
+**Row.Col** never returns the text of a formula. A `FORMULA` record holds the value Excel last computed for the cell next to the tokens of the formula, and that value is what the library returns: a number rendered with the number format of the cell, `TRUE` or `FALSE`, an error such as `#DIV/0!`, or the text of a formula that computed a string. Nothing is evaluated and the tokens stay in `FormulaCol.Bts` untranslated.
+
+A hyperlink stays apart from the value of its cell: the text a linked cell shows remains the cell value, and **WorkSheet.Hyperlink** returns the target behind it, so a caller can read both.
+
+The parts of this area that are not implemented yet:
+
+* The text of a formula. Turning `FormulaCol.Bts` into `=SUM(A1:A9)` needs a table of the token opcodes, and nothing reads it today.
+* External references. The records that name another workbook or sheet (`EXTERNSHEET`, `SUPBOOK`) are not read, so the target of a formula that points outside the workbook is unknown and only the value the file stores is returned.
+* Evaluation. A workbook is read as the file stores it; a caller that changes a cell has to recompute the cells that depend on it.
+* Merged ranges. `MERGEDCELLS` is not parsed, so the range of a merged cell is not reported: only its first cell carries a value and the other cells of the range read as blank.
+* Hyperlinks whose target is a moniker of a kind other than a URL or a file path. Such a record is read as a link without a target.
+* The string result of a formula is taken from the `STRING` record that directly follows the `FORMULA` record; a writer that places another record in between makes that cell read as empty.
+
 # Basic Usage
 
 * Use **Open** function for open file
