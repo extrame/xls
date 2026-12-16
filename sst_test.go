@@ -167,3 +167,22 @@ func TestParseBofWalksSSTContinuations(t *testing.T) {
 		t.Fatalf("next header = %#x/%d, want 0xa/%d", hdr.Id, hdr.Size, len(next))
 	}
 }
+
+// The phonetic run of a string is skipped by the length stored in the file, and
+// that length is a 32 bit field. A writer that leaves a value there which the
+// table cannot hold must not turn into an allocation of that size: the run ends
+// at the end of the table and the string is dropped like any other truncated
+// entry.
+func TestParseSSTHugePhoneticRun(t *testing.T) {
+	buf := new(bytes.Buffer)
+	buf.Write(sstHeader(1, 1))
+	binary.Write(buf, binary.LittleEndian, uint16(1)) // cch
+	buf.WriteByte(0x04)                               // cbExt follows
+	binary.Write(buf, binary.LittleEndian, uint32(0xFFFFFF00))
+	buf.WriteByte('a')
+
+	got := parseSST([][]byte{buf.Bytes()})
+	if len(got) != 0 {
+		t.Fatalf("sst = %q, want the table to end at the truncated entry", got)
+	}
+}

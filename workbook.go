@@ -281,6 +281,20 @@ func (w *WorkBook) decodeBytes(bts []byte) string {
 	return string(decoded)
 }
 
+// skipBytes drops size bytes from the stream without keeping them in memory.
+// The size of the rich text and phonetic runs comes from the file, and a broken
+// writer can put any 32 bit value in that field: reading the run through a fixed
+// buffer ends at the end of the record instead of asking for gigabytes at once.
+func skipBytes(buf io.Reader, size int64) error {
+	if size <= 0 {
+		return nil
+	}
+	if _, err := io.CopyN(io.Discard, buf, size); err != nil {
+		return io.EOF
+	}
+	return nil
+}
+
 func (w *WorkBook) get_string(buf io.ReadSeeker, size uint16) (res string, err error) {
 	if w.Is5ver {
 		var bts = make([]byte, size)
@@ -340,26 +354,18 @@ func (w *WorkBook) get_string(buf io.ReadSeeker, size uint16) (res string, err e
 			res = string(runes)
 		}
 		if richtext_num > 0 {
-			var bts []byte
 			var seek_size int64
 			if w.Is5ver {
 				seek_size = int64(2 * richtext_num)
 			} else {
 				seek_size = int64(4 * richtext_num)
 			}
-			bts = make([]byte, seek_size)
-			err = binary.Read(buf, binary.LittleEndian, bts)
-			if err == io.EOF {
+			if err = skipBytes(buf, seek_size); err == io.EOF {
 				w.continue_rich = richtext_num
 			}
-
-			// err = binary.Read(buf, binary.LittleEndian, bts)
 		}
 		if phonetic_size > 0 {
-			var bts []byte
-			bts = make([]byte, phonetic_size)
-			err = binary.Read(buf, binary.LittleEndian, bts)
-			if err == io.EOF {
+			if err = skipBytes(buf, int64(phonetic_size)); err == io.EOF {
 				w.continue_apsb = phonetic_size
 			}
 		}

@@ -3,6 +3,7 @@ package xls
 import (
 	"bytes"
 	"encoding/binary"
+	"io"
 	"testing"
 
 	"golang.org/x/text/encoding/simplifiedchinese"
@@ -131,5 +132,28 @@ func TestBiff8TextIgnoresCodepage(t *testing.T) {
 
 	if got := wb.sheets[0].Name; got != "café" {
 		t.Fatalf("sheet name = %q, want %q", got, "café")
+	}
+}
+
+// The phonetic run of a string is skipped by its length, and that length comes
+// from the file. A writer can leave a value there that no allocation could ever
+// satisfy, which used to take the process down with an out of memory error; the
+// run now ends at the end of the record.
+func TestGetStringSkipsHugePhoneticRun(t *testing.T) {
+	buf := new(bytes.Buffer)
+	buf.WriteByte(0x04) // cbExt follows
+	binary.Write(buf, binary.LittleEndian, uint32(0xFFFFFF00))
+	buf.WriteByte('a')
+
+	wb := new(WorkBook)
+	str, err := wb.get_string(bytes.NewReader(buf.Bytes()), 1)
+	if str != "a" {
+		t.Errorf("string = %q, want a", str)
+	}
+	if err != io.EOF {
+		t.Errorf("err = %v, want io.EOF", err)
+	}
+	if wb.continue_apsb != 0xFFFFFF00 {
+		t.Errorf("continue_apsb = %#x, want 0xffffff00", wb.continue_apsb)
 	}
 }

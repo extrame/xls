@@ -52,7 +52,14 @@ func (s *sstStream) readRaw(n int) ([]byte, error) {
 	if n <= 0 {
 		return nil, nil
 	}
-	out := make([]byte, 0, n)
+	// The count comes from the file, so a broken writer can ask for more bytes
+	// than the table holds. Cap the allocation at what is actually there to keep
+	// a bad count from reserving gigabytes before the read fails.
+	capacity := n
+	if rest := s.remaining(); capacity > rest {
+		capacity = rest
+	}
+	out := make([]byte, 0, capacity)
 	for len(out) < n {
 		if s.rest() == 0 && !s.next() {
 			return out, errSSTTruncated
@@ -65,6 +72,15 @@ func (s *sstStream) readRaw(n int) ([]byte, error) {
 		s.off += k
 	}
 	return out, nil
+}
+
+// remaining reports how many bytes are left in the whole table.
+func (s *sstStream) remaining() int {
+	total := s.rest()
+	for i := s.ci + 1; i < len(s.chunks); i++ {
+		total += len(s.chunks[i])
+	}
+	return total
 }
 
 func (s *sstStream) readByte() (byte, error) {
@@ -91,9 +107,22 @@ func (s *sstStream) readUint32() (uint32, error) {
 	return binary.LittleEndian.Uint32(b), nil
 }
 
-func (s *sstStream) skip(n int) error {
-	_, err := s.readRaw(n)
-	return err
+// skip drops n bytes without copying them: the run lengths come from the file
+// and a broken writer can put a 32 bit value in the phonetic field, which must
+// not turn into an allocation of that size.
+func (s *sstStream) skip(n int64) error {
+	for n > 0 {
+		if s.rest() == 0 && !s.next() {
+			return errSSTTruncated
+		}
+		k := n
+		if avail := int64(s.rest()); k > avail {
+			k = avail
+		}
+		s.off += int(k)
+		n -= k
+	}
+	return nil
 }
 
 // readChars decodes cch characters using the given encoding. When the record
@@ -184,7 +213,7 @@ func (s *sstStream) readString() (string, error) {
 	}
 	// Formatting runs and phonetic data trail the characters; skipping them by
 	// length is what keeps the next string aligned.
-	if err := s.skip(int(cRun)*4 + int(cbExt)); err != nil {
+	if err := s.skip(int64(cRun)*4 + int64(cbExt)); err != nil {
 		return string(runes), err
 	}
 	return string(runes), nil
