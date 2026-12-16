@@ -27,7 +27,20 @@ func (b *bof) utf16String(buf io.ReadSeeker, count uint32) string {
 	return string(runes)
 }
 
-type biffHeader struct {
+// BOF record body shared by every BIFF version: vers, dt.
+type bofPrefix struct {
 	Ver  uint16
 	Type uint16
+}
+
+// Follows the prefix in BIFF5 and BIFF8 records: rupBuild, rupYear.
+type bofExt8 struct {
+	BuildId   uint16
+	BuildYear uint16
+}
+
+// Only the 16 byte BIFF8 record carries these: bfh, sfo.
+type bofExt16 struct {
+	FileHistory   uint32
+	LowestVersion uint32
 }

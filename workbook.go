@@ -17,7 +17,12 @@ type WorkBook struct {
 	Is5ver   bool
 	Type     uint16
 	Codepage uint16
-	Xfs      []st_xf_data
+	// BOF record details; the 8 byte form only fills BuildId/BuildYear.
+	BuildId       uint16
+	BuildYear     uint16
+	FileHistory   uint32
+	LowestVersion uint32
+	Xfs           []st_xf_data
 	Fonts    []Font
 	Formats  map[uint16]*Format
 	//All the sheets from the workbook
@@ -77,16 +82,40 @@ func (wb *WorkBook) parseBof(buf io.ReadSeeker, b *bof, pre *bof, offset_pre int
 	after = b
 	after_using = pre
 	var bts = make([]byte, b.Size)
-	binary.Read(buf, binary.LittleEndian, bts)
+	if _, err := io.ReadFull(buf, bts); err != nil {
+		return
+	}
 	buf_item := bytes.NewReader(bts)
 	switch b.Id {
 	case 0x809:
-		bif := new(biffHeader)
-		binary.Read(buf_item, binary.LittleEndian, bif)
-		if bif.Ver != 0x600 {
+		// BOF: only the 4 byte prefix is guaranteed. Real files carry 4, 8
+		// or 16 bytes here, so the extension is chosen by record size rather
+		// than by version - BIFF8 files with an 8 byte BOF do exist.
+		if b.Size < 4 {
+			break
+		}
+		var prefix bofPrefix
+		if err := binary.Read(buf_item, binary.LittleEndian, &prefix); err != nil {
+			break
+		}
+		wb.Type = prefix.Type
+		if prefix.Ver != 0x600 {
 			wb.Is5ver = true
 		}
-		wb.Type = bif.Type
+		if b.Size >= 8 {
+			var ext bofExt8
+			if err := binary.Read(buf_item, binary.LittleEndian, &ext); err != nil {
+				break
+			}
+			wb.BuildId, wb.BuildYear = ext.BuildId, ext.BuildYear
+		}
+		if b.Size >= 16 {
+			var ext bofExt16
+			if err := binary.Read(buf_item, binary.LittleEndian, &ext); err != nil {
+				break
+			}
+			wb.FileHistory, wb.LowestVersion = ext.FileHistory, ext.LowestVersion
+		}
 	case 0x042: // CODEPAGE
 		binary.Read(buf_item, binary.LittleEndian, &wb.Codepage)
 	case 0x3c: // CONTINUE
