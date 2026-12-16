@@ -12,7 +12,7 @@ import (
 // exhaust memory. 4M unique strings is far beyond any real workbook.
 const maxSstEntries = 1 << 22
 
-//xls workbook type
+// xls workbook type
 type WorkBook struct {
 	Is5ver   bool
 	Type     uint16
@@ -23,8 +23,8 @@ type WorkBook struct {
 	FileHistory   uint32
 	LowestVersion uint32
 	Xfs           []st_xf_data
-	Fonts    []Font
-	Formats  map[uint16]*Format
+	Fonts         []Font
+	Formats       map[uint16]*Format
 	//All the sheets from the workbook
 	sheets         []*WorkSheet
 	Author         string
@@ -37,7 +37,7 @@ type WorkBook struct {
 	dateMode       uint16
 }
 
-//read workbook from ole2 file
+// read workbook from ole2 file
 func newWorkBookFromOle2(rs io.ReadSeeker) *WorkBook {
 	wb := new(WorkBook)
 	wb.Formats = make(map[uint16]*Format)
@@ -119,57 +119,30 @@ func (wb *WorkBook) parseBof(buf io.ReadSeeker, b *bof, pre *bof, offset_pre int
 	case 0x042: // CODEPAGE
 		binary.Read(buf_item, binary.LittleEndian, &wb.Codepage)
 	case 0x3c: // CONTINUE
-		if pre.Id == 0xfc {
-			var size uint16
-			var err error
-			if wb.continue_utf16 >= 1 {
-				size = wb.continue_utf16
-				wb.continue_utf16 = 0
-			} else {
-				err = binary.Read(buf_item, binary.LittleEndian, &size)
-			}
-			for err == nil && offset_pre < len(wb.sst) {
-				var str string
-				str, err = wb.get_string(buf_item, size)
-				wb.sst[offset_pre] = wb.sst[offset_pre] + str
-
-				if err == io.EOF {
-					break
-				}
-
-				offset_pre++
-				err = binary.Read(buf_item, binary.LittleEndian, &size)
-			}
-		}
-		offset = offset_pre
-		after = pre
-		after_using = b
-	case 0xfc: // SST
-		info := new(SstInfo)
-		binary.Read(buf_item, binary.LittleEndian, info)
-		if info.Count > maxSstEntries {
-			// a corrupt count would otherwise allocate gigabytes
-			info.Count = 0
-		}
-		wb.sst = make([]string, info.Count)
-		var size uint16
-		var i = 0
-		// dont forget to initialize offset
-		offset = 0
-		for ; i < int(info.Count); i++ {
-			var err error
-			err = binary.Read(buf_item, binary.LittleEndian, &size)
-			if err == nil {
-				var str string
-				str, err = wb.get_string(buf_item, size)
-				wb.sst[i] = wb.sst[i] + str
-			}
-
-			if err == io.EOF {
+		// Consumed by the SST branch below, which walks the whole table in one
+		// go. A stray CONTINUE carries no meaning on its own.
+	case 0xfc: // SST, followed by its CONTINUE records
+		chunks := [][]byte{bts}
+		for {
+			var next bof
+			if err := binary.Read(buf, binary.LittleEndian, &next); err != nil {
 				break
 			}
+			if next.Id != 0x3c {
+				// Not part of the table: put the header back for the main loop.
+				if _, err := buf.Seek(-int64(binary.Size(next)), io.SeekCurrent); err != nil {
+					break
+				}
+				break
+			}
+			cont := make([]byte, next.Size)
+			if _, err := io.ReadFull(buf, cont); err != nil {
+				break
+			}
+			chunks = append(chunks, cont)
 		}
-		offset = i
+		wb.sst = parseSST(chunks)
+		after_using = b
 	case 0x85: // boundsheet
 		var bs = new(boundsheet)
 		binary.Read(buf_item, binary.LittleEndian, bs)
@@ -295,13 +268,13 @@ func (w *WorkBook) addSheet(sheet *boundsheet, buf io.ReadSeeker) {
 	w.sheets = append(w.sheets, &WorkSheet{bs: sheet, Name: name, wb: w, Visibility: TWorkSheetVisibility(sheet.Visible)})
 }
 
-//reading a sheet from the compress file to memory, you should call this before you try to get anything from sheet
+// reading a sheet from the compress file to memory, you should call this before you try to get anything from sheet
 func (w *WorkBook) prepareSheet(sheet *WorkSheet) {
 	w.rs.Seek(int64(sheet.bs.Filepos), 0)
 	sheet.parse(w.rs)
 }
 
-//Get one sheet by its number
+// Get one sheet by its number
 func (w *WorkBook) GetSheet(num int) *WorkSheet {
 	if num < len(w.sheets) {
 		s := w.sheets[num]
@@ -314,14 +287,14 @@ func (w *WorkBook) GetSheet(num int) *WorkSheet {
 	}
 }
 
-//Get the number of all sheets, look into example
+// Get the number of all sheets, look into example
 func (w *WorkBook) NumSheets() int {
 	return len(w.sheets)
 }
 
-//helper function to read all cells from file
-//Notice: the max value is the limit of the max capacity of lines.
-//Warning: the helper function will need big memeory if file is large.
+// helper function to read all cells from file
+// Notice: the max value is the limit of the max capacity of lines.
+// Warning: the helper function will need big memeory if file is large.
 func (w *WorkBook) ReadAllCells(max int) (res [][]string) {
 	res = make([][]string, 0)
 	for _, sheet := range w.sheets {
