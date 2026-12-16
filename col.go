@@ -172,6 +172,10 @@ func (c *NumberCol) String(wb *WorkBook) []string {
 		if fNo := wb.Xfs[c.Index].formatNo(); fNo != 0 {
 			t := timeFromExcelTime(c.Float, wb.dateMode == 1)
 			if fmtObj := wb.Formats[fNo]; fmtObj != nil {
+				if strings.EqualFold(fmtObj.str, "general") {
+					// a "General" custom format means the value is not a date
+					return []string{strconv.FormatFloat(c.Float, 'f', -1, 64)}
+				}
 				return []string{yymmdd.Format(t, fmtObj.str)}
 			}
 		}

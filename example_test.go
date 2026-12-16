@@ -12,6 +12,7 @@ func ExampleOpen() {
 
 func ExampleWorkBook_NumSheets() {
 	if xlFile, err := Open("Table.xls", "utf-8"); err == nil {
+		defer xlFile.Close()
 		for i := 0; i < xlFile.NumSheets(); i++ {
 			sheet := xlFile.GetSheet(i)
 			fmt.Println(sheet.Name)
