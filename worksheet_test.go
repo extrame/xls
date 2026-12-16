@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"math"
+	"strconv"
 	"testing"
 )
 
@@ -236,6 +237,35 @@ func TestRowCellNumberOfFormula(t *testing.T) {
 	}
 	if _, ok := ws.Row(0).cellNumber(1); ok {
 		t.Fatal("cellNumber of an empty cell reported a number")
+	}
+}
+
+// A row is not limited to the 256 columns the BIFF8 specification allows for a
+// file written by Excel: writers outside the specification do produce wider
+// rows, and every column of such a row has to read back. The column count is
+// read from a 16 bit field, so nothing in the parser stops at 255.
+func TestSheetReadsWideRow(t *testing.T) {
+	const cols = 900
+	records := [][]byte{rowRecord(0, 0, cols-1)}
+	for c := 0; c < cols; c++ {
+		body := make([]byte, 14)
+		binary.LittleEndian.PutUint16(body[0:], 0)
+		binary.LittleEndian.PutUint16(body[2:], uint16(c))
+		binary.LittleEndian.PutUint64(body[6:], math.Float64bits(float64(c)))
+		records = append(records, biffRecord(0x203, body))
+	}
+
+	ws := &WorkSheet{wb: new(WorkBook)}
+	ws.parse(bytes.NewReader(sheetStream(records...)))
+
+	row := ws.Row(0)
+	if got := row.LastCol(); got != cols-1 {
+		t.Fatalf("LastCol = %d, want %d", got, cols-1)
+	}
+	for _, c := range []int{0, 254, 255, 256, 567, cols - 1} {
+		if got := row.Col(c); got != strconv.Itoa(c) {
+			t.Errorf("Col(%d) = %q, want %d", c, got, c)
+		}
 	}
 }
 
