@@ -56,7 +56,7 @@ func (w *WorkSheet) HasRow(i int) bool {
 	return ok
 }
 
-func (w *WorkSheet) parse(buf io.ReadSeeker) {
+func (w *WorkSheet) parse(buf io.Reader) {
 	w.rows = make(map[uint16]*Row)
 	b := new(bof)
 	var bof_pre *bof
@@ -75,11 +75,11 @@ func (w *WorkSheet) parse(buf io.ReadSeeker) {
 	w.parsed = true
 }
 
-func (w *WorkSheet) parseBof(buf io.ReadSeeker, b *bof, pre *bof, col_pre interface{}) (*bof, interface{}) {
+func (w *WorkSheet) parseBof(src io.Reader, b *bof, pre *bof, col_pre interface{}) (*bof, interface{}) {
 	var col interface{}
 	var bts = make([]byte, b.Size)
-	binary.Read(buf, binary.LittleEndian, bts)
-	buf = bytes.NewReader(bts)
+	binary.Read(src, binary.LittleEndian, bts)
+	buf := bytes.NewReader(bts)
 	switch b.Id {
 	// case 0x0E5: //MERGEDCELLS
 	// ws.mergedCells(buf)

@@ -268,10 +268,30 @@ func (w *WorkBook) addSheet(sheet *boundsheet, buf io.ReadSeeker) {
 	w.sheets = append(w.sheets, &WorkSheet{bs: sheet, Name: name, wb: w, Visibility: TWorkSheetVisibility(sheet.Visible)})
 }
 
+// sheetLimit returns the offset where the next sheet starts, or 0 when no
+// sheet follows the given position.
+func (w *WorkBook) sheetLimit(pos uint32) int64 {
+	var limit uint32
+	for _, s := range w.sheets {
+		next := s.bs.Filepos
+		if next > pos && (limit == 0 || next < limit) {
+			limit = next
+		}
+	}
+	return int64(limit)
+}
+
 // reading a sheet from the compress file to memory, you should call this before you try to get anything from sheet
 func (w *WorkBook) prepareSheet(sheet *WorkSheet) {
 	w.rs.Seek(int64(sheet.bs.Filepos), 0)
-	sheet.parse(w.rs)
+	var buf io.Reader = w.rs
+	// A sheet ends where the next one begins. Limiting the reader keeps a sheet
+	// whose end record is missing or damaged from reading its neighbours'
+	// records, which used to mix the data of one sheet into another.
+	if limit := w.sheetLimit(sheet.bs.Filepos); limit > 0 {
+		buf = io.LimitReader(w.rs, limit-int64(sheet.bs.Filepos))
+	}
+	sheet.parse(buf)
 }
 
 // Get one sheet by its number

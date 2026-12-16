@@ -3,6 +3,7 @@ package xls
 import (
 	"bytes"
 	"encoding/binary"
+	"math"
 	"testing"
 )
 
@@ -150,5 +151,42 @@ func TestHyperlinkKeepsCellValue(t *testing.T) {
 
 	if got := ws.Row(0).Col(0); got != "mail@example.com" {
 		t.Fatalf("col 0 = %q, want the cell value", got)
+	}
+}
+
+// numberRecord builds a NUMBER cell that holds value at row 0, column 0.
+func numberRecord(value float64) []byte {
+	body := make([]byte, 14)
+	binary.LittleEndian.PutUint64(body[6:], math.Float64bits(value))
+	return biffRecord(0x203, body)
+}
+
+// A sheet is parsed from its own offset to the offset of the next one. Without
+// that bound a sheet whose end record is missing keeps reading, and the records
+// of the following sheet end up in the wrong sheet.
+func TestSheetParseStopsAtNextSheet(t *testing.T) {
+	first := biffRecord(0x809, make([]byte, 16))
+	first = append(first, rowRecord(0, 0, 0)...)
+	first = append(first, numberRecord(3.14)...)
+
+	second := biffRecord(0x809, make([]byte, 16))
+	second = append(second, rowRecord(0, 0, 0)...)
+	second = append(second, numberRecord(2.71)...)
+	second = append(second, biffRecord(0x0A, nil)...)
+
+	stream := append(append([]byte{}, first...), second...)
+	wb := &WorkBook{rs: bytes.NewReader(stream), Formats: map[uint16]*Format{}}
+	one := &WorkSheet{bs: &boundsheet{Filepos: 0}, wb: wb}
+	two := &WorkSheet{bs: &boundsheet{Filepos: uint32(len(first))}, wb: wb}
+	wb.sheets = []*WorkSheet{one, two}
+
+	wb.prepareSheet(one)
+	if got := one.Row(0).Col(0); got != "3.14" {
+		t.Fatalf("first sheet col 0 = %q, want 3.14", got)
+	}
+
+	wb.prepareSheet(two)
+	if got := two.Row(0).Col(0); got != "2.71" {
+		t.Fatalf("second sheet col 0 = %q, want 2.71", got)
 	}
 }
