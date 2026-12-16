@@ -23,5 +23,6 @@ A change in my job means I no longer work with spreadsheet files as often as bef
 * Use **OpenWithCloser** function for open file and use the return value closer for close file
 * Use **OpenReader** function for open xls from a reader, you should close related file in your own code
 * **Row** never returns nil, and reading a column the row does not hold yields an empty string. A row the sheet does not hold and a row record that carries no cells both report `Row.IsEmpty`, which is how a loop skips blank rows; `WorkSheet.HasRow` tells the two cases apart.
+* A linked cell keeps its own text: `Row.Col` returns what the cell shows, and `WorkSheet.Hyperlink(row, col)` returns the `HyperLink` record behind it (target URL, file path, text mark) or nil when the cell carries no link.
 
 * Follow the example in GoDoc

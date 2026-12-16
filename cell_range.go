@@ -1,9 +1,5 @@
 package xls
 
-import (
-	"fmt"
-)
-
 // range type of multi rows
 type Ranger interface {
 	FirstRow() uint16
@@ -34,7 +30,7 @@ func (c *CellRange) LastCol() uint16 {
 	return c.LastColB
 }
 
-//hyperlink type's content
+// hyperlink type's content
 type HyperLink struct {
 	CellRange
 	Description      string
@@ -46,17 +42,23 @@ type HyperLink struct {
 	IsUrl            bool
 }
 
-//get the hyperlink string, use the public variable Url to get the original Url
+// String returns the text a linked cell shows. A link decorates a cell that
+// usually carries its own value, and that value wins in addContent, so this text
+// matters only when the record is all the sheet holds for the cell. The target
+// of the link is read from WorkSheet.Hyperlink instead of being appended here.
 func (h *HyperLink) String(wb *WorkBook) []string {
-	res := make([]string, h.LastColB-h.FristColB+1)
 	var str string
-	if h.IsUrl {
-		str = fmt.Sprintf("%s(%s)", h.Description, h.Url)
-	} else {
+	if h.Description != "" {
+		str = h.Description
+	} else if h.IsUrl {
+		str = h.Url
+	} else if h.ExtendedFilePath != "" {
 		str = h.ExtendedFilePath
+	} else {
+		str = h.ShortedFilePath
 	}
-
-	for i := uint16(0); i < h.LastColB-h.FristColB+1; i++ {
+	res := make([]string, h.LastColB-h.FristColB+1)
+	for i := range res {
 		res[i] = str
 	}
 	return res

@@ -23,7 +23,7 @@ type boundsheet struct {
 	Name    byte
 }
 
-//WorkSheet in one WorkBook
+// WorkSheet in one WorkBook
 type WorkSheet struct {
 	bs         *boundsheet
 	wb         *WorkBook
@@ -31,6 +31,10 @@ type WorkSheet struct {
 	Selected   bool
 	Visibility TWorkSheetVisibility
 	rows       map[uint16]*Row
+	// links maps row<<16|col to the hyperlink that covers that cell. A link
+	// decorates a cell instead of replacing it, so it is kept apart from the
+	// cell value and survives when the cell carries one.
+	links map[uint32]*HyperLink
 	// MaxRow is the highest row index the sheet holds. Row indexes are zero
 	// based, so this is row count - 1 and a full scan is
 	// `for i := 0; i <= int(sheet.MaxRow); i++`.
@@ -56,8 +60,19 @@ func (w *WorkSheet) HasRow(i int) bool {
 	return ok
 }
 
+// Hyperlink returns the hyperlink that covers the given cell, or nil when the
+// cell carries none. The text a linked cell shows stays the cell value, see
+// Row.Col, so the target of the link can be read without hiding that value.
+func (w *WorkSheet) Hyperlink(row, col int) *HyperLink {
+	if row < 0 || col < 0 || row > 0xFFFF || col > 0xFFFF {
+		return nil
+	}
+	return w.links[uint32(row)<<16|uint32(col)]
+}
+
 func (w *WorkSheet) parse(buf io.Reader) {
 	w.rows = make(map[uint16]*Row)
+	w.links = make(map[uint32]*HyperLink)
 	b := new(bof)
 	var bof_pre *bof
 	var col_pre interface{}
@@ -271,8 +286,16 @@ func (w *WorkSheet) addCell(col Coler, ch contentHandler) {
 }
 
 func (w *WorkSheet) addRange(rang Ranger, ch contentHandler) {
-
+	link, isLink := ch.(*HyperLink)
+	if isLink && w.links == nil {
+		w.links = make(map[uint32]*HyperLink)
+	}
 	for i := rang.FirstRow(); i <= rang.LastRow(); i++ {
+		if isLink {
+			for j := link.FirstCol(); j <= link.LastCol(); j++ {
+				w.links[uint32(i)<<16|uint32(j)] = link
+			}
+		}
 		w.addContent(i, ch)
 	}
 }

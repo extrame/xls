@@ -148,10 +148,89 @@ func TestHyperlinkKeepsCellValue(t *testing.T) {
 	ws.addContent(0, &LabelsstCol{Col: Col{RowB: 0, FirstColB: 0}, Sst: 0})
 	link := &HyperLink{Description: "mail@example.com", Url: "mailto:mail@example.com", IsUrl: true}
 	link.CellRange = CellRange{FirstRowB: 0, LastRowB: 0, FristColB: 0, LastColB: 0}
-	ws.addContent(0, link)
+	ws.addRange(link, link)
 
 	if got := ws.Row(0).Col(0); got != "mail@example.com" {
 		t.Fatalf("col 0 = %q, want the cell value", got)
+	}
+	// The link is still reachable even though the cell value won.
+	if got := ws.Hyperlink(0, 0); got == nil || got.Url != "mailto:mail@example.com" {
+		t.Fatalf("Hyperlink(0, 0) = %v, want the mailto target", got)
+	}
+}
+
+// A cell whose only record is the hyperlink shows the text stored in that
+// record. The target used to be appended to it as "text(target)", which is why
+// reading such a cell looked like reading the link.
+func TestHyperlinkOnlyCellShowsText(t *testing.T) {
+	ws := &WorkSheet{wb: new(WorkBook), rows: map[uint16]*Row{}}
+	link := &HyperLink{Description: "acme", Url: "https://acme.example/", IsUrl: true}
+	link.CellRange = CellRange{FirstRowB: 0, LastRowB: 0, FristColB: 0, LastColB: 0}
+	ws.addRange(link, link)
+
+	if got := ws.Row(0).Col(0); got != "acme" {
+		t.Fatalf("col 0 = %q, want the linked text", got)
+	}
+	if got := ws.Hyperlink(0, 0); got == nil || got.Url != "https://acme.example/" {
+		t.Fatalf("Hyperlink(0, 0) = %v, want the url", got)
+	}
+	if ws.Hyperlink(1, 0) != nil {
+		t.Fatal("Hyperlink(1, 0) is set, want nil")
+	}
+}
+
+// hlinkRecord builds a HLINK record as Excel writes it: the cell range, the
+// stream header the parser skips, the flags, then the display text and a URL
+// moniker.
+func hlinkRecord(row, col uint16, text, url string) []byte {
+	body := make([]byte, 8)
+	binary.LittleEndian.PutUint16(body[0:], row)
+	binary.LittleEndian.PutUint16(body[2:], row)
+	binary.LittleEndian.PutUint16(body[4:], col)
+	binary.LittleEndian.PutUint16(body[6:], col)
+	// StdHlink CLSID and stream version.
+	body = append(body, 0xD0, 0xC9, 0xEA, 0x79, 0xF9, 0xBA, 0xCE, 0x11,
+		0x8C, 0x82, 0x00, 0xAA, 0x00, 0x4B, 0xA9, 0x0B)
+	body = append(body, 0x02, 0x00, 0x00, 0x00)
+	// fHasDisplayName and fMoniker.
+	body = append(body, 0x15, 0x00, 0x00, 0x00)
+
+	body = append(body, utf16RecordString(text, false)...)
+	// URL moniker CLSID, then the target as a counted UTF-16 string.
+	body = append(body, 0xE0, 0xC9, 0xEA, 0x79, 0xF9, 0xBA, 0xCE, 0x11,
+		0x8C, 0x82, 0x00, 0xAA, 0x00, 0x4B, 0xA9, 0x0B)
+	body = append(body, utf16RecordString(url, true)...)
+	return biffRecord(0x1B8, body)
+}
+
+// utf16RecordString writes a counted UTF-16 string with its terminator. The
+// display name of a HLINK record counts characters, the target counts bytes.
+func utf16RecordString(s string, inBytes bool) []byte {
+	runes := []rune(s)
+	n := uint32(len(runes) + 1)
+	if inBytes {
+		n *= 2
+	}
+	out := make([]byte, 4)
+	binary.LittleEndian.PutUint32(out[0:], n)
+	for _, r := range runes {
+		out = binary.LittleEndian.AppendUint16(out, uint16(r))
+	}
+	return append(out, 0, 0)
+}
+
+// The display text of a HLINK record is the cell text, and the target is
+// available separately.
+func TestParseHyperlinkRecord(t *testing.T) {
+	ws := &WorkSheet{wb: new(WorkBook)}
+	ws.parse(bytes.NewReader(sheetStream(hlinkRecord(0, 0, "acme", "https://acme.example/"))))
+
+	if got := ws.Row(0).Col(0); got != "acme" {
+		t.Fatalf("col 0 = %q, want the linked text", got)
+	}
+	link := ws.Hyperlink(0, 0)
+	if link == nil || link.Url != "https://acme.example/" {
+		t.Fatalf("Hyperlink(0, 0) = %v, want the url", link)
 	}
 }
 
