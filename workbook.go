@@ -301,7 +301,7 @@ func (w *WorkBook) ReadAllCells(max int) (res [][]string) {
 		if len(res) < max {
 			max = max - len(res)
 			w.prepareSheet(sheet)
-			if sheet.MaxRow != 0 {
+			if len(sheet.rows) != 0 {
 				leng := int(sheet.MaxRow) + 1
 				if max < leng {
 					leng = max
@@ -315,8 +315,13 @@ func (w *WorkBook) ReadAllCells(max int) (res [][]string) {
 								data = append(data, make([]string, col.LastCol()-uint16(len(data))+1)...)
 							}
 							str := col.String(w)
-
-							for i := uint16(0); i < col.LastCol()-col.FirstCol()+1; i++ {
+							// A cell run may produce fewer strings than the range
+							// it declares, so the copy is bounded by both.
+							span := col.LastCol() - col.FirstCol() + 1
+							if n := uint16(len(str)); span > n {
+								span = n
+							}
+							for i := uint16(0); i < span; i++ {
 								data[col.FirstCol()+i] = str[i]
 							}
 						}

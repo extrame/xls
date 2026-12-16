@@ -31,18 +31,29 @@ type WorkSheet struct {
 	Selected   bool
 	Visibility TWorkSheetVisibility
 	rows       map[uint16]*Row
-	//NOTICE: this is the max row number of the sheet, so it should be count -1
+	// MaxRow is the highest row index the sheet holds. Row indexes are zero
+	// based, so this is row count - 1 and a full scan is
+	// `for i := 0; i <= int(sheet.MaxRow); i++`.
 	MaxRow      uint16
 	parsed      bool
 	rightToLeft bool
 }
 
+// Row returns the row with the given index. A row that holds no cells comes
+// back as an empty row whose Col method yields "", so scanning a whole sheet
+// never needs a nil check. Use HasRow to tell whether the row exists.
 func (w *WorkSheet) Row(i int) *Row {
-	row := w.rows[uint16(i)]
-	if row != nil {
+	if row, ok := w.rows[uint16(i)]; ok {
 		row.wb = w.wb
+		return row
 	}
-	return row
+	return &Row{wb: w.wb, info: &rowInfo{Index: uint16(i)}}
+}
+
+// HasRow reports whether the sheet holds a row record for the given index.
+func (w *WorkSheet) HasRow(i int) bool {
+	_, ok := w.rows[uint16(i)]
+	return ok
 }
 
 func (w *WorkSheet) parse(buf io.ReadSeeker) {

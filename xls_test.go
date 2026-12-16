@@ -11,7 +11,7 @@ func TestOpen(t *testing.T) {
 			fmt.Println("Total Lines ", sheet1.MaxRow, sheet1.Name)
 			for i := 265; i <= 267; i++ {
 				fmt.Printf("row %v point %v \n", i, sheet1.Row(i))
-				if sheet1.Row(i) == nil {
+				if !sheet1.HasRow(i) {
 					continue
 				}
 				row := sheet1.Row(i)

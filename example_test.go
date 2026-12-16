@@ -6,6 +6,7 @@ import (
 
 func ExampleOpen() {
 	if xlFile, err := Open("Table.xls", "utf-8"); err == nil {
+		defer xlFile.Close()
 		fmt.Println(xlFile.Author)
 	}
 }
@@ -23,6 +24,7 @@ func ExampleWorkBook_NumSheets() {
 // Output: read the content of first two cols in each row
 func ExampleWorkBook_GetSheet() {
 	if xlFile, err := Open("Table.xls", "utf-8"); err == nil {
+		defer xlFile.Close()
 		if sheet1 := xlFile.GetSheet(0); sheet1 != nil {
 			fmt.Print("Total Lines ", sheet1.MaxRow, sheet1.Name)
 			col1 := sheet1.Row(0).Col(0)

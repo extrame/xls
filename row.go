@@ -46,8 +46,9 @@ func (r *Row) Col(i int) string {
 func (r *Row) ColExact(i int) string {
 	serial := uint16(i)
 	if ch, ok := r.cols[serial]; ok {
-		strs := ch.String(r.wb)
-		return strs[0]
+		if strs := ch.String(r.wb); len(strs) > 0 {
+			return strs[0]
+		}
 	}
 	return ""
 }
