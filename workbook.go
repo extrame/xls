@@ -3,9 +3,17 @@ package xls
 import (
 	"bytes"
 	"encoding/binary"
-	"golang.org/x/text/encoding/charmap"
 	"io"
+	"strings"
 	"unicode/utf16"
+
+	"golang.org/x/text/encoding"
+	"golang.org/x/text/encoding/charmap"
+	"golang.org/x/text/encoding/htmlindex"
+	"golang.org/x/text/encoding/japanese"
+	"golang.org/x/text/encoding/korean"
+	"golang.org/x/text/encoding/simplifiedchinese"
+	"golang.org/x/text/encoding/traditionalchinese"
 )
 
 // maxSstEntries bounds the shared-string table so a corrupt count cannot
@@ -35,14 +43,18 @@ type WorkBook struct {
 	continue_rich  uint16
 	continue_apsb  uint32
 	dateMode       uint16
+	// charset is the value passed to Open. It only affects the 8-bit text of
+	// BIFF5/BIFF7 workbooks, which carries no encoding marker of its own.
+	charset string
 }
 
 // read workbook from ole2 file
-func newWorkBookFromOle2(rs io.ReadSeeker) *WorkBook {
+func newWorkBookFromOle2(rs io.ReadSeeker, charset string) *WorkBook {
 	wb := new(WorkBook)
 	wb.Formats = make(map[uint16]*Format)
 	// wb.bts = bts
 	wb.rs = rs
+	wb.charset = charset
 	wb.sheets = make([]*WorkSheet, 0)
 	wb.Parse(rs)
 	return wb
@@ -172,16 +184,108 @@ func (wb *WorkBook) parseBof(buf io.ReadSeeker, b *bof, pre *bof, offset_pre int
 	}
 	return
 }
-func decodeWindows1251(enc []byte) string {
-	dec := charmap.Windows1251.NewDecoder()
-	out, _ := dec.Bytes(enc)
-	return string(out)
+
+// codepageEncoding returns the encoding named by a CODEPAGE record, or nil when
+// the value names no encoding this package can decode. Only the 8-bit text of
+// BIFF5/BIFF7 workbooks depends on it: BIFF8 stores every character as UTF-16
+// or as Latin-1, so a codepage would only be misapplied there.
+func codepageEncoding(codepage uint16) encoding.Encoding {
+	switch codepage {
+	case 437:
+		return charmap.CodePage437
+	case 850:
+		return charmap.CodePage850
+	case 852:
+		return charmap.CodePage852
+	case 855:
+		return charmap.CodePage855
+	case 858:
+		return charmap.CodePage858
+	case 860:
+		return charmap.CodePage860
+	case 862:
+		return charmap.CodePage862
+	case 863:
+		return charmap.CodePage863
+	case 865:
+		return charmap.CodePage865
+	case 866:
+		return charmap.CodePage866
+	case 874:
+		return charmap.Windows874
+	case 932:
+		return japanese.ShiftJIS
+	case 936:
+		return simplifiedchinese.GBK
+	case 949:
+		return korean.EUCKR
+	case 950:
+		return traditionalchinese.Big5
+	case 1250:
+		return charmap.Windows1250
+	case 1251:
+		return charmap.Windows1251
+	case 1252:
+		return charmap.Windows1252
+	case 1253:
+		return charmap.Windows1253
+	case 1254:
+		return charmap.Windows1254
+	case 1255:
+		return charmap.Windows1255
+	case 1256:
+		return charmap.Windows1256
+	case 1257:
+		return charmap.Windows1257
+	case 1258:
+		return charmap.Windows1258
+	}
+	return nil
 }
+
+// charsetEncoding resolves the charset argument of Open. UTF-8 is ignored on
+// purpose: 8-bit workbook text is never UTF-8, so decoding it as such would
+// replace every non-ASCII byte with U+FFFD.
+func charsetEncoding(charset string) encoding.Encoding {
+	name := strings.ToLower(strings.TrimSpace(charset))
+	if name == "" || name == "utf-8" || name == "utf8" {
+		return nil
+	}
+	enc, err := htmlindex.Get(name)
+	if err != nil || enc == nil {
+		return nil
+	}
+	return enc
+}
+
+// stringEncoding returns the encoding of the 8-bit strings in the workbook. The
+// CODEPAGE record wins because it describes the bytes that were written; the
+// charset argument covers files without the record, and Windows-1251 stays the
+// fallback that earlier versions assumed unconditionally.
+func (w *WorkBook) stringEncoding() encoding.Encoding {
+	if enc := codepageEncoding(w.Codepage); enc != nil {
+		return enc
+	}
+	if enc := charsetEncoding(w.charset); enc != nil {
+		return enc
+	}
+	return charmap.Windows1251
+}
+
+// decodeBytes turns 8-bit workbook text into a Go string.
+func (w *WorkBook) decodeBytes(bts []byte) string {
+	decoded, err := w.stringEncoding().NewDecoder().Bytes(bts)
+	if err != nil {
+		return string(bts)
+	}
+	return string(decoded)
+}
+
 func (w *WorkBook) get_string(buf io.ReadSeeker, size uint16) (res string, err error) {
 	if w.Is5ver {
 		var bts = make([]byte, size)
 		_, err = buf.Read(bts)
-		res = decodeWindows1251(bts)
+		res = w.decodeBytes(bts)
 		//res = string(bts)
 	} else {
 		var richtext_num = uint16(0)

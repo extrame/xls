@@ -13,6 +13,7 @@ A change in my job means I no longer work with spreadsheet files as often as bef
 # Known limitations
 
 * Built-in number format ids 27-36 and 50-58 are locale dependent date and time formats. A BIFF file stores only the id, not the pattern, so the pattern is decided by the regional settings of the application that wrote the file. These cells are rendered as a neutral `yyyy/m/d` date instead of a region specific one. Per-cell formats (ids 164 and above) are rendered exactly.
+* Text encoding of BIFF5 and BIFF7 workbooks is taken from the CODEPAGE record of the file. The charset argument of **Open** is only used when that record is missing or names an unknown codepage, and Windows-1251 remains the fallback. BIFF8 files mark every string as UTF-16 or Latin-1, so they need no charset.
 
 # Basic Usage
 
