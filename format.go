@@ -501,14 +501,16 @@ func formatDateTime(value float64, t time.Time, format string) string {
 			b.WriteString(fmt.Sprintf("%0*d", digits, t.Nanosecond()/pow10(9-digits)))
 		case 'e':
 			// Elapsed time is measured from the raw serial number, so a cell
-			// holding more than 24 hours keeps counting.
+			// holding more than 24 hours keeps counting. The serial is rounded
+			// to a whole second first, for the same reason the day offset is.
+			seconds := int64(excelTimeDuration(value) / time.Second)
 			switch token.text {
 			case "h":
-				b.WriteString(padNumber(int(value*24), token.run))
+				b.WriteString(padNumber(int(seconds/3600), token.run))
 			case "m":
-				b.WriteString(padNumber(int(value*24*60), token.run))
+				b.WriteString(padNumber(int(seconds/60), token.run))
 			default:
-				b.WriteString(padNumber(int(value*24*60*60), token.run))
+				b.WriteString(padNumber(int(seconds), token.run))
 			}
 		}
 	}

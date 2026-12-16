@@ -68,12 +68,21 @@ func doTheFliegelAndVanFlandernAlgorithm(jd int) (day, month, year int) {
 	return d, m, y
 }
 
+// dayOffset converts the fractional part of an Excel serial number into the
+// offset it stands for within its day. The fraction is only approximate: a cell
+// holding 13:45:30 turns into 29.9999999 seconds, so truncating the value made
+// every rendered time one second early. Microseconds are the smallest unit an
+// Excel time can distinguish, so rounding there keeps the offset exact.
+func dayOffset(floatPart float64) time.Duration {
+	const microsecondsPerDay = 24 * 60 * 60 * 1000 * 1000
+	return time.Duration(math.Round(microsecondsPerDay*floatPart)) * time.Microsecond
+}
+
 // excelTimeDuration returns the time elapsed since the start of the serial day.
 func excelTimeDuration(excelTime float64) time.Duration {
 	intPart := int64(excelTime)
 	floatPart := excelTime - float64(intPart)
-	const dayNanoSeconds = 24 * 60 * 60 * 1000 * 1000 * 1000
-	return time.Duration(intPart)*24*time.Hour + time.Duration(dayNanoSeconds*floatPart)
+	return time.Duration(intPart)*24*time.Hour + dayOffset(floatPart)
 }
 
 // Convert an excelTime representation (stored as a floating point number) to a time.Time.
@@ -100,13 +109,12 @@ func timeFromExcelTime(excelTime float64, date1904 bool) time.Time {
 		return date
 	}
 	var floatPart float64 = excelTime - float64(intPart)
-	var dayNanoSeconds float64 = 24 * 60 * 60 * 1000 * 1000 * 1000
 	if date1904 {
 		date = time.Date(1904, 1, 1, 0, 0, 0, 0, time.UTC)
 	} else {
 		date = time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)
 	}
 	durationDays := time.Duration(intPart) * time.Hour * 24
-	durationPart := time.Duration(dayNanoSeconds * floatPart)
+	durationPart := dayOffset(floatPart)
 	return date.Add(durationDays).Add(durationPart)
 }

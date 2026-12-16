@@ -88,6 +88,9 @@ func TestFormatValue(t *testing.T) {
 
 func TestFormatDateTime(t *testing.T) {
 	// 42005 is 2015-01-01 in the 1900 date system.
+	// 1985-01-04 13:45:30 stored as a fraction of a day: the value is only
+	// approximate, so every field still has to come out exact.
+	serial := 31051 + float64(13*3600+45*60+30)/86400
 	cases := []struct {
 		value  float64
 		format string
@@ -103,6 +106,13 @@ func TestFormatDateTime(t *testing.T) {
 		{0.75, "h:mm;@", "18:00"},
 		{8.16666666666667 / 24, "hh:mm:ss", "08:10:00"},
 		{1.5, "[h]:mm:ss", "36:00:00"},
+		{serial, "yyyy/m/d", "1985/1/4"},
+		{serial, "yyyy-mm-dd", "1985-01-04"},
+		{serial, "h:mm:ss", "13:45:30"},
+		{serial, "hh:mm", "13:45"},
+		{serial, "yyyy-mm-dd hh:mm:ss", "1985-01-04 13:45:30"},
+		{serial, "mm:ss.0", "45:30.0"},
+		{serial, "[h]:mm:ss", "745237:45:30"},
 	}
 	for _, c := range cases {
 		got := formatDateTime(c.value, timeFromExcelTime(c.value, false), c.format)
@@ -136,5 +146,29 @@ func TestTimeFromExcelTime1900(t *testing.T) {
 	// The 1904 date system has no missing day, so it keeps its own epoch.
 	if got := timeFromExcelTime(0, true).Format("2006-01-02"); got != "1904-01-01" {
 		t.Errorf("1904 system serial 0 = %s, want 1904-01-01", got)
+	}
+}
+
+// A time is stored as a fraction of a day and that fraction is approximate:
+// truncating it rendered 13:45:30 as 13:45:29. The offset now rounds to the
+// microsecond, the smallest unit an Excel time can tell apart.
+func TestTimeFromExcelTimeKeepsWholeSeconds(t *testing.T) {
+	serial := 31051 + float64(13*3600+45*60+30)/86400
+	cases := []struct {
+		value float64
+		want  string
+	}{
+		{serial, "1985-01-04 13:45:30"},
+		{31051.5, "1985-01-04 12:00:00"},
+		{31051.75, "1985-01-04 18:00:00"},
+		// The serials below 60 take the other branch, which builds the elapsed
+		// time on its own.
+		{float64(13*3600+45*60+30) / 86400, "1899-12-31 13:45:30"},
+	}
+	for _, c := range cases {
+		got := timeFromExcelTime(c.value, false).Format("2006-01-02 15:04:05")
+		if got != c.want {
+			t.Errorf("timeFromExcelTime(%v) = %s, want %s", c.value, got, c.want)
+		}
 	}
 }
