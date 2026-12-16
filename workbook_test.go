@@ -3,7 +3,9 @@ package xls
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"io"
+	"os"
 	"testing"
 
 	"golang.org/x/text/encoding/simplifiedchinese"
@@ -178,5 +180,45 @@ func TestReadAllCellsUsesParsedSheet(t *testing.T) {
 	sheet.rows = map[uint16]*Row{}
 	if rows := wb.ReadAllCells(10); len(rows) != 0 {
 		t.Fatalf("ReadAllCells returned %d rows after the sheet was parsed, want none", len(rows))
+	}
+}
+
+// A process that reloads a workbook on a timer has to get the file back on
+// every run. Close did not exist in the early versions, so each load kept a
+// file descriptor and the process ran out of them after a few days.
+func TestCloseReleasesFile(t *testing.T) {
+	wb, err := Open("Table.xls", "utf-8")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	file, ok := wb.closer.(*os.File)
+	if !ok {
+		t.Fatalf("closer = %T, want the opened file", wb.closer)
+	}
+	if err := wb.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	if _, err := file.Stat(); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("file is still open after Close: %v", err)
+	}
+}
+
+// OpenReader does not own the reader, so Close leaves it to the caller.
+func TestCloseOfOpenReaderKeepsReaderOpen(t *testing.T) {
+	file, err := os.Open("Table.xls")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer file.Close()
+
+	wb, err := OpenReader(file, "utf-8")
+	if err != nil {
+		t.Fatalf("open reader: %v", err)
+	}
+	if err := wb.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	if _, err := file.Stat(); err != nil {
+		t.Fatalf("reader was closed by the workbook: %v", err)
 	}
 }
