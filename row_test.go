@@ -24,3 +24,24 @@ func TestRowColEmptyRun(t *testing.T) {
 		t.Fatalf("short run cell = %q, want blank", got)
 	}
 }
+
+// A column outside the 0..65535 range used to wrap around when converted to
+// the uint16 a record stores and read a different cell.
+func TestRowColOutsideColumnRange(t *testing.T) {
+	row := &Row{wb: new(WorkBook), cols: map[uint16]contentHandler{
+		0: &LabelsstCol{Sst: 0},
+	}}
+	row.wb.sst = []string{"first"}
+
+	for _, i := range []int{-1, 65536, 70000} {
+		if got := row.Col(i); got != "" {
+			t.Fatalf("Col(%d) = %q, want blank", i, got)
+		}
+		if got := row.ColExact(i); got != "" {
+			t.Fatalf("ColExact(%d) = %q, want blank", i, got)
+		}
+	}
+	if got := row.Col(0); got != "first" {
+		t.Fatalf("Col(0) = %q, want first", got)
+	}
+}

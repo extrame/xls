@@ -149,6 +149,17 @@ func (w *WorkSheet) parseBof(buf io.ReadSeeker, b *bof, pre *bof, col_pre interf
 		binary.Read(buf, binary.LittleEndian, &count)
 		c.Str, _ = w.wb.get_string(buf, count)
 		col = c
+	case 0x205: //BOOLERR
+		col = new(BoolErrCol)
+		binary.Read(buf, binary.LittleEndian, col)
+	case 0x0D6: //RSTRING, the BIFF5 rich text record
+		c := new(RStringCol)
+		binary.Read(buf, binary.LittleEndian, &c.Col)
+		binary.Read(buf, binary.LittleEndian, &c.Xf)
+		var count uint16
+		binary.Read(buf, binary.LittleEndian, &count)
+		c.Str = readChars(buf, count)
+		col = c
 	case 0x201: //BLANK
 		col = new(BlankCol)
 		binary.Read(buf, binary.LittleEndian, col)
@@ -219,6 +230,33 @@ func (w *WorkSheet) parseBof(buf io.ReadSeeker, b *bof, pre *bof, col_pre interf
 	return b, col
 }
 
+// readChars reads count characters after the length of a BIFF string. The
+// grbit byte asks for UTF-16 when its low bit is set and for single byte
+// characters otherwise. Runs and phonetic data that follow the characters are
+// not part of the value and are left unread.
+func readChars(buf io.ReadSeeker, count uint16) string {
+	var flags byte
+	if err := binary.Read(buf, binary.LittleEndian, &flags); err != nil {
+		return ""
+	}
+	if flags&0x1 != 0 {
+		bts := make([]uint16, count)
+		if err := binary.Read(buf, binary.LittleEndian, bts); err != nil {
+			return ""
+		}
+		return string(utf16.Decode(bts))
+	}
+	bts := make([]byte, count)
+	if err := binary.Read(buf, binary.LittleEndian, bts); err != nil {
+		return ""
+	}
+	runes := make([]rune, len(bts))
+	for i, b := range bts {
+		runes[i] = rune(b)
+	}
+	return string(runes)
+}
+
 func (w *WorkSheet) add(content interface{}) {
 	if ch, ok := content.(contentHandler); ok {
 		if col, ok := content.(Coler); ok {
@@ -246,6 +284,13 @@ func (w *WorkSheet) addContent(row_num uint16, ch contentHandler) {
 		info := new(rowInfo)
 		info.Index = row_num
 		row = w.addRow(info)
+	}
+	if _, exists := row.cols[ch.FirstCol()]; exists {
+		// A hyperlink record decorates a cell that already carries its value.
+		// Keeping the link here would hide that value behind the link text.
+		if _, isLink := ch.(*HyperLink); isLink {
+			return
+		}
 	}
 	if row.info.Lcell < ch.LastCol() {
 		row.info.Lcell = ch.LastCol()

@@ -20,6 +20,9 @@ type Row struct {
 //Col Get the Nth Col from the Row, if has not, return nil.
 //Suggest use Has function to test it.
 func (r *Row) Col(i int) string {
+	if i < 0 || i > 0xFFFF {
+		return ""
+	}
 	serial := uint16(i)
 	if ch, ok := r.cols[serial]; ok {
 		// Some records (e.g. an empty MULBLANK run whose last column is before
@@ -44,6 +47,9 @@ func (r *Row) Col(i int) string {
 //ColExact Get the Nth Col from the Row, if has not, return nil.
 //For merged cells value is returned for first cell only
 func (r *Row) ColExact(i int) string {
+	if i < 0 || i > 0xFFFF {
+		return ""
+	}
 	serial := uint16(i)
 	if ch, ok := r.cols[serial]; ok {
 		if strs := ch.String(r.wb); len(strs) > 0 {

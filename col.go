@@ -183,6 +183,52 @@ func (c *LabelsstCol) String(wb *WorkBook) []string {
 	return []string{""}
 }
 
+// BoolErrCol is one boolean or error cell. BIFF stores both kinds in the same
+// record: IsError tells whether Value is a boolean or an error code.
+type BoolErrCol struct {
+	Col
+	Xf      uint16
+	Value   byte
+	IsError byte
+}
+
+// excelErrors maps the BIFF error codes to the text Excel displays.
+var excelErrors = map[byte]string{
+	0x00: "#NULL!",
+	0x07: "#DIV/0!",
+	0x0F: "#VALUE!",
+	0x17: "#REF!",
+	0x1D: "#NAME?",
+	0x24: "#NUM!",
+	0x2A: "#N/A",
+	0x2B: "#GETTING_DATA",
+}
+
+func (c *BoolErrCol) String(wb *WorkBook) []string {
+	if c.IsError != 0 {
+		if text, ok := excelErrors[c.Value]; ok {
+			return []string{text}
+		}
+		return []string{"#ERR"}
+	}
+	if c.Value != 0 {
+		return []string{"TRUE"}
+	}
+	return []string{"FALSE"}
+}
+
+// RStringCol is a BIFF5 rich text cell. Only the characters are kept; the
+// formatting runs that follow them are not part of the value.
+type RStringCol struct {
+	Col
+	Xf  uint16
+	Str string
+}
+
+func (c *RStringCol) String(wb *WorkBook) []string {
+	return []string{c.Str}
+}
+
 type labelCol struct {
 	BlankCol
 	Str string
