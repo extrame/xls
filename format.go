@@ -85,10 +85,7 @@ func (wb *WorkBook) formatValue(value float64, xfIndex uint16) string {
 		return generalNumber(value)
 	}
 	if isTimeFormat(format) {
-		// Only the first section applies to a positive value; the others are
-		// the negative, zero and text variants.
-		return formatDateTime(value, timeFromExcelTime(value, wb.dateMode == 1),
-			splitFormatSections(format)[0])
+		return formatDateTime(value, timeFromExcelTime(value, wb.dateMode == 1), format)
 	}
 	return formatNumber(value, format)
 }
@@ -416,6 +413,17 @@ type dateToken struct {
 // case insensitive and a run of 'm' means minutes when it follows an hour
 // token or precedes a second one, so the format is tokenised before rendering.
 func formatDateTime(value float64, t time.Time, format string) string {
+	// A time format may carry several sections too, as in `h:mm;@`. Only the
+	// one that applies to the value is rendered.
+	sections := splitFormatSections(format)
+	format = sections[0]
+	switch {
+	case value < 0 && len(sections) > 1:
+		format = sections[1]
+	case value == 0 && len(sections) > 2:
+		format = sections[2]
+	}
+
 	tokens := tokenizeDate(format)
 
 	use12Hour := false
