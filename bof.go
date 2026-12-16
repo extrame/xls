@@ -13,7 +13,14 @@ type bof struct {
 }
 
 //read the utf16 string from reader
+// maxRecordBytes bounds lengths read from a record header before they are used
+// to size an allocation; a BIFF record never exceeds 8224 bytes.
+const maxRecordBytes = 1 << 16
+
 func (b *bof) utf16String(buf io.ReadSeeker, count uint32) string {
+	if count == 0 || count > maxRecordBytes {
+		return ""
+	}
 	var bts = make([]uint16, count)
 	binary.Read(buf, binary.LittleEndian, &bts)
 	runes := utf16.Decode(bts[:len(bts)-1])
