@@ -13,6 +13,7 @@ func CompareXlsXlsx(xlsfilepathname string, xlsxfilepathname string) string {
 	if err != nil {
 		return fmt.Sprintf("Cant open xls file: %s", err)
 	}
+	defer xlsFile.Close()
 
 	xlsxFile, err := xlsx.OpenFile(xlsxfilepathname)
 	if err != nil {
@@ -30,6 +31,14 @@ func CompareXlsXlsx(xlsfilepathname string, xlsxfilepathname string) string {
 				xlsxText := xlsxCell.String()
 				xlsText := xlsRow.Col(cell)
 				if xlsText != xlsxText {
+					//tealeg/xlsx only renders the built-in date formats, so a
+					//cell with a custom date format shows up as its serial
+					//number there. Both sides then hold the same value.
+					if xlsxFloat, err := strconv.ParseFloat(xlsxText, 64); err == nil {
+						if raw, ok := xlsRow.cellNumber(cell); ok && math.Abs(raw-xlsxFloat) < 0.0000001 {
+							continue
+						}
+					}
 					//try to convert to numbers
 					xlsFloat, xlsErr := strconv.ParseFloat(xlsText, 64)
 					xlsxFloat, xlsxErr := strconv.ParseFloat(xlsxText, 64)

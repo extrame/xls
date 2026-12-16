@@ -4,11 +4,6 @@ import (
 	"fmt"
 	"math"
 	"strconv"
-	"strings"
-
-	"time"
-
-	yymmdd "github.com/extrame/goyymmdd"
 )
 
 //content type
@@ -49,43 +44,11 @@ type XfRk struct {
 }
 
 func (xf *XfRk) String(wb *WorkBook) string {
-	idx := int(xf.Index)
-	if len(wb.Xfs) > idx && wb.Xfs[idx] != nil {
-		fNo := wb.Xfs[idx].formatNo()
-		if fNo >= 164 { // user defined format
-			if formatter := wb.Formats[fNo]; formatter != nil {
-				formatterLower := strings.ToLower(formatter.str)
-				if formatterLower == "general" ||
-					strings.Contains(formatter.str, "#") ||
-					strings.Contains(formatter.str, ".00") ||
-					strings.Contains(formatterLower, "m/y") ||
-					strings.Contains(formatterLower, "d/y") ||
-					strings.Contains(formatterLower, "m.y") ||
-					strings.Contains(formatterLower, "d.y") ||
-					strings.Contains(formatterLower, "h:") ||
-					strings.Contains(formatterLower, "д.г") {
-					//If format contains # or .00 then this is a number
-					return xf.Rk.String()
-				} else {
-					i, f, isFloat := xf.Rk.number()
-					if !isFloat {
-						f = float64(i)
-					}
-					t := timeFromExcelTime(f, wb.dateMode == 1)
-					return yymmdd.Format(t, formatter.str)
-				}
-			}
-			// see http://www.openoffice.org/sc/excelfileformat.pdf Page #174
-		} else if 14 <= fNo && fNo <= 17 || fNo == 22 || 27 <= fNo && fNo <= 36 || 50 <= fNo && fNo <= 58 { // jp. date format
-			i, f, isFloat := xf.Rk.number()
-			if !isFloat {
-				f = float64(i)
-			}
-			t := timeFromExcelTime(f, wb.dateMode == 1)
-			return t.Format(time.RFC3339) //TODO it should be international
-		}
+	i, f, isFloat := xf.Rk.number()
+	if !isFloat {
+		f = float64(i)
 	}
-	return xf.Rk.String()
+	return wb.formatValue(f, xf.Index)
 }
 
 type RK uint32
@@ -168,19 +131,7 @@ type NumberCol struct {
 }
 
 func (c *NumberCol) String(wb *WorkBook) []string {
-	if int(c.Index) < len(wb.Xfs) && wb.Xfs[c.Index] != nil {
-		if fNo := wb.Xfs[c.Index].formatNo(); fNo != 0 {
-			t := timeFromExcelTime(c.Float, wb.dateMode == 1)
-			if fmtObj := wb.Formats[fNo]; fmtObj != nil {
-				if strings.EqualFold(fmtObj.str, "general") {
-					// a "General" custom format means the value is not a date
-					return []string{strconv.FormatFloat(c.Float, 'f', -1, 64)}
-				}
-				return []string{yymmdd.Format(t, fmtObj.str)}
-			}
-		}
-	}
-	return []string{strconv.FormatFloat(c.Float, 'f', -1, 64)}
+	return []string{wb.formatValue(c.Float, c.Index)}
 }
 
 type FormulaStringCol struct {

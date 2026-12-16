@@ -62,3 +62,40 @@ func (r *Row) LastCol() int {
 func (r *Row) FirstCol() int {
 	return int(r.info.Fcell)
 }
+
+// cellNumber returns the raw numeric value stored in a cell, when the cell
+// holds a number.
+func (r *Row) cellNumber(i int) (float64, bool) {
+	serial := uint16(i)
+	ch, ok := r.cols[serial]
+	if !ok {
+		for _, v := range r.cols {
+			if v.FirstCol() <= serial && v.LastCol() >= serial {
+				ch = v
+				break
+			}
+		}
+		if ch == nil {
+			return 0, false
+		}
+	}
+	switch c := ch.(type) {
+	case *NumberCol:
+		return c.Float, true
+	case *RkCol:
+		return rkNumber(c.Xfrk.Rk)
+	case *MulrkCol:
+		if index := int(serial) - int(c.FirstCol()); index >= 0 && index < len(c.Xfrks) {
+			return rkNumber(c.Xfrks[index].Rk)
+		}
+	}
+	return 0, false
+}
+
+func rkNumber(rk RK) (float64, bool) {
+	i, f, isFloat := rk.number()
+	if !isFloat {
+		f = float64(i)
+	}
+	return f, true
+}
