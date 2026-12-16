@@ -16,7 +16,11 @@ type Format struct {
 }
 
 // builtinFormats holds the BIFF built-in number formats. Ids 27-36 and 50-58
-// are locale dependent date formats, so a generic date is used for them.
+// are locale dependent date and time formats: a BIFF file stores only the id,
+// not the pattern, so the real pattern is decided by the regional settings of
+// the application that wrote the file. Those ids are rendered as a neutral date
+// instead of a guessed one; a workbook that needs an exact rendering has to
+// carry an explicit format (see Formats, ids 164 and above).
 var builtinFormats = map[uint16]string{
 	0:  "General",
 	1:  "0",
@@ -59,7 +63,9 @@ func builtinFormat(id uint16) (string, bool) {
 	}
 	switch {
 	case id >= 27 && id <= 36, id >= 50 && id <= 58:
-		// Locale dependent date and time formats.
+		// Locale dependent date and time formats. The pattern lives in the
+		// regional settings of the writer and is not part of the file, so the
+		// value is rendered with a neutral date rather than a guessed locale.
 		return "yyyy/m/d", true
 	}
 	return "", false
