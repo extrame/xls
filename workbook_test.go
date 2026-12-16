@@ -157,3 +157,26 @@ func TestGetStringSkipsHugePhoneticRun(t *testing.T) {
 		t.Errorf("continue_apsb = %#x, want 0xffffff00", wb.continue_apsb)
 	}
 }
+
+// A sheet is read from the file once. ReadAllCells used to call prepareSheet
+// unconditionally, so a sheet that GetSheet had already loaded was parsed a
+// second time and the peak memory briefly held two copies of every row, which
+// is what makes a large workbook hurt.
+func TestReadAllCellsUsesParsedSheet(t *testing.T) {
+	wb, err := Open("BigTable.xls", "utf-8")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer wb.Close()
+
+	sheet := wb.GetSheet(0)
+	if sheet == nil || !sheet.parsed {
+		t.Fatal("sheet was not parsed")
+	}
+	// Dropping the rows reveals whether the following read goes back to the
+	// file: a second parse would fill them in again.
+	sheet.rows = map[uint16]*Row{}
+	if rows := wb.ReadAllCells(10); len(rows) != 0 {
+		t.Fatalf("ReadAllCells returned %d rows after the sheet was parsed, want none", len(rows))
+	}
+}

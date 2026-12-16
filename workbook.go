@@ -393,6 +393,11 @@ func (w *WorkBook) sheetLimit(pos uint32) int64 {
 
 // reading a sheet from the compress file to memory, you should call this before you try to get anything from sheet
 func (w *WorkBook) prepareSheet(sheet *WorkSheet) {
+	// Parsing twice would build a second copy of every row while the first one
+	// is still referenced, so a sheet that is already in memory is left alone.
+	if sheet.parsed {
+		return
+	}
 	w.rs.Seek(int64(sheet.bs.Filepos), 0)
 	var buf io.Reader = w.rs
 	// A sheet ends where the next one begins. Limiting the reader keeps a sheet
@@ -408,9 +413,7 @@ func (w *WorkBook) prepareSheet(sheet *WorkSheet) {
 func (w *WorkBook) GetSheet(num int) *WorkSheet {
 	if num < len(w.sheets) {
 		s := w.sheets[num]
-		if !s.parsed {
-			w.prepareSheet(s)
-		}
+		w.prepareSheet(s)
 		return s
 	} else {
 		return nil
