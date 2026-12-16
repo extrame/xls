@@ -1,5 +1,7 @@
 github.com/extrame/ole2 v0.9.1 h1:Dy5KUNv9GNUuxMT1nrdFb9VuU7lX71mdjdZvAnqi5DE=
 github.com/extrame/ole2 v0.9.1/go.mod h1:iv53L3MfFsU7RGu4Esk5bjctUWZhVJYuNefqHUyYMI4=
+github.com/extrame/ole2 v0.10.0 h1:umKHgIsoAIDzEdQYiGI0H6i0Y1Gs3IHlXS6l0VOft9g=
+github.com/extrame/ole2 v0.10.0/go.mod h1:iv53L3MfFsU7RGu4Esk5bjctUWZhVJYuNefqHUyYMI4=
 github.com/kr/pretty v0.1.0 h1:L/CwN0zerZDmRFUapSPitk6f+Q3+0za1rQkzVuMiMFI=
 github.com/kr/pretty v0.1.0/go.mod h1:dAy3ld7l9f0ibDNOQOHHMYYIIbhfbHSm3C4ZsoJORNo=
 github.com/kr/pty v1.1.1/go.mod h1:pFQYn66WHrOpPYNljwOMqo10TkYh1fy3cYio2l3bCsQ=

@@ -99,6 +99,8 @@ func (r *Row) cellNumber(i int) (float64, bool) {
 	switch c := ch.(type) {
 	case *NumberCol:
 		return c.Float, true
+	case *numberCell:
+		return c.value, true
 	case *RkCol:
 		return rkNumber(c.Xfrk.Rk)
 	case *MulrkCol:

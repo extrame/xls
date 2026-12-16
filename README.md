@@ -26,3 +26,42 @@ A change in my job means I no longer work with spreadsheet files as often as bef
 * A linked cell keeps its own text: `Row.Col` returns what the cell shows, and `WorkSheet.Hyperlink(row, col)` returns the `HyperLink` record behind it (target URL, file path, text mark) or nil when the cell carries no link.
 
 * Follow the example in GoDoc
+
+# Writing
+
+**WriteTo** writes a workbook as a BIFF8 file. The same builder also accepts a
+workbook that was opened from a file:
+
+```go
+wb := xls.NewWorkBook()
+sheet, err := wb.AddSheet("Data")
+if err != nil {
+	return err
+}
+if err := sheet.SetString(0, 0, "name"); err != nil {
+	return err
+}
+if err := sheet.SetNumber(0, 1, 1.5); err != nil {
+	return err
+}
+f, err := os.Create("out.xls")
+if err != nil {
+	return err
+}
+if _, err := wb.WriteTo(f); err != nil {
+	return err
+}
+```
+
+Rows and columns are zero based, a sheet holds 65536 rows and 256 columns, and a
+sheet name may not be empty, longer than 31 characters, carry one of `:/\?*[]`
+or repeat another sheet name in a different case.
+
+A workbook opened from a file is written back by value: a cell that holds a
+number stays a number and every other cell is written as text. Styles, formulas
+and hyperlinks are not carried over, because the reader keeps them in records
+the writer does not rebuild.
+
+All text of a workbook shares one table, so repeated strings are stored once. A
+string that does not fit in one record, which is more than about 8 KB once
+encoded, makes **WriteTo** fail rather than write a file a reader cannot open.
