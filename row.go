@@ -59,9 +59,10 @@ func (r *Row) ColExact(i int) string {
 	return ""
 }
 
-//LastCol Get the index of the last column the row holds. The index is
-//inclusive, so a full scan is
-//`for i := row.FirstCol(); i <= row.LastCol(); i++`.
+//LastCol Get the last column bound of the row. Writers disagree on whether the
+//bound is the index of the last cell or one past it, so scan with
+//`for i := row.FirstCol(); i <= row.LastCol(); i++`: when the bound is already
+//past the last cell the extra column simply reads as blank.
 func (r *Row) LastCol() int {
 	return int(r.info.Lcell)
 }
@@ -96,6 +97,8 @@ func (r *Row) cellNumber(i int) (float64, bool) {
 		if index := int(serial) - int(c.FirstCol()); index >= 0 && index < len(c.Xfrks) {
 			return rkNumber(c.Xfrks[index].Rk)
 		}
+	case *FormulaCol:
+		return c.cachedNumber()
 	}
 	return 0, false
 }

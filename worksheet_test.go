@@ -161,6 +161,84 @@ func numberRecord(value float64) []byte {
 	return biffRecord(0x203, body)
 }
 
+// formulaRecord builds a FORMULA cell without tokens, so the cell only carries
+// the result of its last evaluation.
+func formulaRecord(row, col uint16, result [8]byte) []byte {
+	body := make([]byte, 22)
+	binary.LittleEndian.PutUint16(body[0:], row)
+	binary.LittleEndian.PutUint16(body[2:], col)
+	copy(body[6:], result[:])
+	return biffRecord(0x0006, body)
+}
+
+// numberResult is the cached result of a formula that computed a number.
+func numberResult(value float64) [8]byte {
+	var out [8]byte
+	binary.LittleEndian.PutUint64(out[:], math.Float64bits(value))
+	return out
+}
+
+// taggedResult is the cached result of a formula whose value is not a number:
+// kind 1 a boolean, 2 an error, 0 a string and 3 an empty cell.
+func taggedResult(kind, payload byte) [8]byte {
+	out := [8]byte{}
+	out[0] = kind
+	out[2] = payload
+	out[6], out[7] = 0xFF, 0xFF
+	return out
+}
+
+// A formula cell used to read back as the literal text "FormulaCol". The value
+// Excel last computed for the formula is stored in the cell itself.
+func TestSheetReadsFormulaResults(t *testing.T) {
+	ws := &WorkSheet{wb: new(WorkBook)}
+	ws.parse(bytes.NewReader(sheetStream(
+		rowRecord(0, 0, 3),
+		formulaRecord(0, 0, numberResult(3.14)),
+		formulaRecord(0, 1, taggedResult(1, 1)),
+		formulaRecord(0, 2, taggedResult(2, 0x07)),
+	)))
+
+	for i, want := range []string{"3.14", "TRUE", "#DIV/0!"} {
+		if got := ws.Row(0).Col(i); got != want {
+			t.Fatalf("col %d = %q, want %q", i, got, want)
+		}
+	}
+}
+
+// A formula that returned text keeps it in the STRING record that follows.
+func TestSheetReadsFormulaStringResult(t *testing.T) {
+	text := append([]byte{5, 0, 0}, []byte("hello")...)
+	ws := &WorkSheet{wb: new(WorkBook)}
+	ws.parse(bytes.NewReader(sheetStream(
+		rowRecord(0, 0, 0),
+		formulaRecord(0, 0, taggedResult(0, 0)),
+		biffRecord(0x207, text),
+	)))
+
+	if got := ws.Row(0).Col(0); got != "hello" {
+		t.Fatalf("col 0 = %q, want hello", got)
+	}
+}
+
+// The numeric result of a formula is also the value the comparison helper needs.
+func TestRowCellNumberOfFormula(t *testing.T) {
+	wb := &WorkBook{Formats: map[uint16]*Format{}}
+	ws := &WorkSheet{wb: wb}
+	ws.parse(bytes.NewReader(sheetStream(
+		rowRecord(0, 0, 0),
+		formulaRecord(0, 0, numberResult(42)),
+	)))
+
+	value, ok := ws.Row(0).cellNumber(0)
+	if !ok || value != 42 {
+		t.Fatalf("cellNumber = %v, %v, want 42, true", value, ok)
+	}
+	if _, ok := ws.Row(0).cellNumber(1); ok {
+		t.Fatal("cellNumber of an empty cell reported a number")
+	}
+}
+
 // A sheet is parsed from its own offset to the offset of the next one. Without
 // that bound a sheet whose end record is missing keeps reading, and the records
 // of the following sheet end up in the wrong sheet.

@@ -1,6 +1,7 @@
 package xls
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math"
 	"strconv"
@@ -157,8 +158,60 @@ type FormulaCol struct {
 	Bts []byte
 }
 
+// Row returns the row the formula cell lives in.
+func (c *FormulaCol) Row() uint16 {
+	return c.Header.RowB
+}
+
+// FirstCol returns the column of the formula cell.
+func (c *FormulaCol) FirstCol() uint16 {
+	return c.Header.FirstColB
+}
+
+// LastCol returns the column of the formula cell.
+func (c *FormulaCol) LastCol() uint16 {
+	return c.Header.FirstColB
+}
+
+// cachedNumber returns the numeric value Excel last computed for the formula.
+func (c *FormulaCol) cachedNumber() (float64, bool) {
+	result := c.Header.Result
+	if result[6] == 0xFF && result[7] == 0xFF {
+		// The value is not a number, it is a type tag followed by its payload.
+		return 0, false
+	}
+	return math.Float64frombits(binary.LittleEndian.Uint64(result[:])), true
+}
+
+// Value returns the value the formula cell holds. A formula keeps the value of
+// its last evaluation next to its tokens, so reading it does not require
+// evaluating the formula.
+func (c *FormulaCol) Value(wb *WorkBook) string {
+	if value, ok := c.cachedNumber(); ok {
+		return wb.formatValue(value, c.Header.IndexXf)
+	}
+	result := c.Header.Result
+	switch result[0] {
+	case 0:
+		// A string result is stored in the STRING record that follows. The cell
+		// is replaced by a FormulaStringCol when that record is reached.
+		return ""
+	case 1:
+		if result[2] != 0 {
+			return "TRUE"
+		}
+		return "FALSE"
+	case 2:
+		if text, ok := excelErrors[result[2]]; ok {
+			return text
+		}
+		return "#ERR"
+	}
+	return ""
+}
+
 func (c *FormulaCol) String(wb *WorkBook) []string {
-	return []string{"FormulaCol"}
+	return []string{c.Value(wb)}
 }
 
 type RkCol struct {
