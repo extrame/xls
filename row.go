@@ -59,6 +59,14 @@ func (r *Row) ColExact(i int) string {
 	return ""
 }
 
+//IsEmpty reports whether the row holds no cells. Both a row that the sheet does
+//not contain and a row record without any cell record report true, so a caller
+//can skip blank rows with `if sheet.Row(i).IsEmpty() { continue }`. Use HasRow
+//when the difference between those two cases matters.
+func (r *Row) IsEmpty() bool {
+	return len(r.cols) == 0
+}
+
 //LastCol Get the last column bound of the row. Writers disagree on whether the
 //bound is the index of the last cell or one past it, so scan with
 //`for i := row.FirstCol(); i <= row.LastCol(); i++`: when the bound is already

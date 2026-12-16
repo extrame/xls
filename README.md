@@ -22,5 +22,6 @@ A change in my job means I no longer work with spreadsheet files as often as bef
 * Use **Open** function for open file
 * Use **OpenWithCloser** function for open file and use the return value closer for close file
 * Use **OpenReader** function for open xls from a reader, you should close related file in your own code
+* **Row** never returns nil, and reading a column the row does not hold yields an empty string. A row the sheet does not hold and a row record that carries no cells both report `Row.IsEmpty`, which is how a loop skips blank rows; `WorkSheet.HasRow` tells the two cases apart.
 
 * Follow the example in GoDoc

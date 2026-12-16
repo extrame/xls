@@ -25,6 +25,28 @@ func TestRowColEmptyRun(t *testing.T) {
 	}
 }
 
+// A row without cells reports empty, whether the sheet holds no record for it
+// or the record carries no cell record at all. Callers use this to skip blank
+// rows instead of reading every column of them.
+func TestRowIsEmpty(t *testing.T) {
+	sheet := &WorkSheet{wb: new(WorkBook), rows: map[uint16]*Row{
+		2: {wb: new(WorkBook), info: &rowInfo{Index: 2}},
+	}}
+	if !sheet.Row(0).IsEmpty() {
+		t.Fatal("row missing from the sheet reported cells")
+	}
+	if !sheet.Row(2).IsEmpty() {
+		t.Fatal("row record without cells reported cells")
+	}
+
+	filled := &Row{wb: new(WorkBook), info: &rowInfo{Index: 3}, cols: map[uint16]contentHandler{
+		0: &NumberCol{Float: 1},
+	}}
+	if filled.IsEmpty() {
+		t.Fatal("row with a cell reported empty")
+	}
+}
+
 // A column outside the 0..65535 range used to wrap around when converted to
 // the uint16 a record stores and read a different cell.
 func TestRowColOutsideColumnRange(t *testing.T) {
