@@ -59,12 +59,14 @@ func (r *Row) ColExact(i int) string {
 	return ""
 }
 
-//LastCol Get the number of Last Col of the Row.
+//LastCol Get the index of the last column the row holds. The index is
+//inclusive, so a full scan is
+//`for i := row.FirstCol(); i <= row.LastCol(); i++`.
 func (r *Row) LastCol() int {
 	return int(r.info.Lcell)
 }
 
-//FirstCol Get the number of First Col of the Row.
+//FirstCol Get the index of the first column the row holds.
 func (r *Row) FirstCol() int {
 	return int(r.info.Fcell)
 }
