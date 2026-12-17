@@ -113,6 +113,14 @@ func TestFormatDateTime(t *testing.T) {
 		{serial, "yyyy-mm-dd hh:mm:ss", "1985-01-04 13:45:30"},
 		{serial, "mm:ss.0", "45:30.0"},
 		{serial, "[h]:mm:ss", "745237:45:30"},
+		// A run of 'm' is a month unless an hour precedes it or a second
+		// follows, which is what the dotted day-first formats rely on.
+		{42005, "dd.mm.yyyy", "01.01.2015"},
+		{42005, "yyyy.mm.dd", "2015.01.01"},
+		{42005, "d.m.yy", "1.1.15"},
+		{serial, "dd.mm.yyyy hh:mm", "04.01.1985 13:45"},
+		{serial, "mm.dd.yy", "01.04.85"},
+		{serial, "mmm d, yyyy", "Jan 4, 1985"},
 	}
 	for _, c := range cases {
 		got := formatDateTime(c.value, timeFromExcelTime(c.value, false), c.format)
