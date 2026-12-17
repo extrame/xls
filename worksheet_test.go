@@ -452,6 +452,73 @@ func TestSheetReadsMulrkCells(t *testing.T) {
 	}
 }
 
+// mergedCellsRecord builds a MERGEDCELLS record: the number of ranges and
+// then eight bytes per range, holding the first and last row and the first
+// and last column of the range.
+func mergedCellsRecord(ranges ...[]uint16) []byte {
+	body := make([]byte, 2)
+	binary.LittleEndian.PutUint16(body[0:], uint16(len(ranges)))
+	for _, r := range ranges {
+		for _, v := range r {
+			body = binary.LittleEndian.AppendUint16(body, v)
+		}
+	}
+	return biffRecord(0x0E5, body)
+}
+
+// A merged range keeps its value in the first cell, so the range of the merged
+// cells is what tells a reader where that value belongs.
+func TestSheetReadsMergedCells(t *testing.T) {
+	ws := &WorkSheet{wb: new(WorkBook)}
+	ws.parse(bytes.NewReader(sheetStream(
+		rowRecord(0, 0, 1),
+		mergedCellsRecord([]uint16{0, 2, 0, 1}, []uint16{4, 5, 3, 6}),
+	)))
+
+	merged := ws.MergedCells()
+	if len(merged) != 2 {
+		t.Fatalf("MergedCells() = %d ranges, want 2", len(merged))
+	}
+	if merged[0] != (CellRange{FirstRowB: 0, LastRowB: 2, FristColB: 0, LastColB: 1}) {
+		t.Errorf("first range = %+v, want rows 0..2 cols 0..1", merged[0])
+	}
+	if merged[1] != (CellRange{FirstRowB: 4, LastRowB: 5, FristColB: 3, LastColB: 6}) {
+		t.Errorf("second range = %+v, want rows 4..5 cols 3..6", merged[1])
+	}
+
+	range_, ok := ws.MergedRange(1, 1)
+	if !ok || range_ != merged[0] {
+		t.Errorf("MergedRange(1, 1) = %+v, %v, want the first range", range_, ok)
+	}
+	if _, ok := ws.MergedRange(3, 0); ok {
+		t.Error("MergedRange(3, 0) reported a range, want none")
+	}
+	if _, ok := ws.MergedRange(4, 4); !ok {
+		t.Error("MergedRange(4, 4) reported no range, want the second one")
+	}
+}
+
+// A record that claims more ranges than it holds must not read past the end of
+// the record.
+func TestSheetReadsTruncatedMergedCells(t *testing.T) {
+	body := make([]byte, 2)
+	binary.LittleEndian.PutUint16(body[0:], 10)
+	body = append(body, 0, 0, 1, 0, 0, 0, 1, 0)
+
+	ws := &WorkSheet{wb: new(WorkBook)}
+	ws.parse(bytes.NewReader(sheetStream(mergedCellsRecordFromBody(body))))
+
+	if got := len(ws.MergedCells()); got != 1 {
+		t.Fatalf("MergedCells() = %d ranges, want 1", got)
+	}
+}
+
+// mergedCellsRecordFromBody builds a MERGEDCELLS record from a body that is
+// already laid out.
+func mergedCellsRecordFromBody(body []byte) []byte {
+	return biffRecord(0x0E5, body)
+}
+
 // A cell the file stores as text stays text even when its characters are
 // digits: the record tells the kinds apart, so a reader must not guess.
 func TestDigitTextCellStaysText(t *testing.T) {

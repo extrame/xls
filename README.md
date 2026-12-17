@@ -29,7 +29,7 @@ The parts of this area that are not implemented yet:
 * The text of a formula. Turning `FormulaCol.Bts` into `=SUM(A1:A9)` needs a table of the token opcodes, and nothing reads it today.
 * External references. The records that name another workbook or sheet (`EXTERNSHEET`, `SUPBOOK`) are not read, so the target of a formula that points outside the workbook is unknown and only the value the file stores is returned.
 * Evaluation. A workbook is read as the file stores it; a caller that changes a cell has to recompute the cells that depend on it.
-* Merged ranges. `MERGEDCELLS` is not parsed, so the range of a merged cell is not reported: only its first cell carries a value and the other cells of the range read as blank.
+* Merging is reported but not expanded. `WorkSheet.MergedCells` returns the ranges of the cells a sheet merges and `WorkSheet.MergedRange` returns the range that covers one cell, but only the first cell of a range carries a value in the file: the cells the range covers other than that one still read as blank.
 * Hyperlinks whose target is a moniker of a kind other than a URL or a file path. Such a record is read as a link without a target.
 * The string result of a formula is taken from the `STRING` record that directly follows the `FORMULA` record; a writer that places another record in between makes that cell read as empty.
 
@@ -40,6 +40,17 @@ The parts of this area that are not implemented yet:
 * Use **OpenReader** function for open xls from a reader, you should close related file in your own code
 * **Row** never returns nil, and reading a column the row does not hold yields an empty string. A row the sheet does not hold and a row record that carries no cells both report `Row.IsEmpty`, which is how a loop skips blank rows; `WorkSheet.HasRow` tells the two cases apart.
 * A linked cell keeps its own text: `Row.Col` returns what the cell shows, and `WorkSheet.Hyperlink(row, col)` returns the `HyperLink` record behind it (target URL, file path, text mark) or nil when the cell carries no link.
+* `WorkSheet.MergedCells()` returns every range of merged cells, `WorkSheet.MergedRange(row, col)` the range that covers one cell and whether the sheet merges it:
+
+```go
+for _, r := range sheet.MergedCells() {
+	fmt.Printf("%d:%d-%d:%d\n", r.FirstRow(), r.FirstCol(), r.LastRow(), r.LastCol())
+}
+if r, ok := sheet.MergedRange(3, 1); ok {
+	// The value of the range is in its first cell.
+	fmt.Println(sheet.Row(int(r.FirstRow())).Col(int(r.FirstCol())))
+}
+```
 
 * Follow the example in GoDoc
 

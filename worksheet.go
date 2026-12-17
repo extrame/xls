@@ -41,6 +41,32 @@ type WorkSheet struct {
 	MaxRow      uint16
 	parsed      bool
 	rightToLeft bool
+	// merged holds the ranges of the cells the sheet merges. Excel stores the
+	// value of such a range in its first cell, so the other cells of the range
+	// read as blank unless the range is known.
+	merged []CellRange
+}
+
+// MergedCells returns the ranges of the cells the sheet merges. A merged range
+// carries its value in the first cell, so the cells the range covers other
+// than that one hold no value of their own.
+func (w *WorkSheet) MergedCells() []CellRange {
+	return w.merged
+}
+
+// MergedRange returns the range of merged cells that covers the given cell,
+// and whether the sheet merges it at all.
+func (w *WorkSheet) MergedRange(row, col int) (CellRange, bool) {
+	if row < 0 || row > 0xFFFF || col < 0 || col > 0xFFFF {
+		return CellRange{}, false
+	}
+	for _, r := range w.merged {
+		if int(r.FirstRowB) <= row && row <= int(r.LastRowB) &&
+			int(r.FristColB) <= col && col <= int(r.LastColB) {
+			return r, true
+		}
+	}
+	return CellRange{}, false
 }
 
 // Row returns the row with the given index. A row that holds no cells comes
@@ -96,8 +122,8 @@ func (w *WorkSheet) parseBof(src io.Reader, b *bof, pre *bof, col_pre interface{
 	binary.Read(src, binary.LittleEndian, bts)
 	buf := bytes.NewReader(bts)
 	switch b.Id {
-	// case 0x0E5: //MERGEDCELLS
-	// ws.mergedCells(buf)
+	case 0x0E5: // MERGEDCELLS
+		w.addMergedCells(buf, b.Size)
 	case 0x23E: // WINDOW2
 		var sheetOptions, firstVisibleRow, firstVisibleColumn uint16
 		binary.Read(buf, binary.LittleEndian, &sheetOptions)
@@ -270,6 +296,37 @@ func readChars(buf io.ReadSeeker, count uint16) string {
 		runes[i] = rune(b)
 	}
 	return string(runes)
+}
+
+// addMergedCells reads the ranges of the cells the sheet merges. The record
+// holds the number of ranges and then eight bytes per range: the first and
+// the last row and the first and the last column of the range.
+func (w *WorkSheet) addMergedCells(buf io.ReadSeeker, size uint16) {
+	var count uint16
+	if err := binary.Read(buf, binary.LittleEndian, &count); err != nil {
+		return
+	}
+	// The count comes from the file, so a broken writer can ask for more
+	// ranges than the record holds.
+	if count > size/8 {
+		count = size / 8
+	}
+	for i := uint16(0); i < count; i++ {
+		var r CellRange
+		if err := binary.Read(buf, binary.LittleEndian, &r.FirstRowB); err != nil {
+			return
+		}
+		if err := binary.Read(buf, binary.LittleEndian, &r.LastRowB); err != nil {
+			return
+		}
+		if err := binary.Read(buf, binary.LittleEndian, &r.FristColB); err != nil {
+			return
+		}
+		if err := binary.Read(buf, binary.LittleEndian, &r.LastColB); err != nil {
+			return
+		}
+		w.merged = append(w.merged, r)
+	}
 }
 
 func (w *WorkSheet) add(content interface{}) {
