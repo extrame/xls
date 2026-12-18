@@ -55,6 +55,50 @@ if r, ok := sheet.MergedRange(3, 1); ok {
 
 * Follow the example in GoDoc
 
+# Command line: xls2csv
+
+`cmd/xls2csv` exports the sheets of an `.xls` workbook as CSV:
+
+```sh
+go install github.com/extrame/xls/cmd/xls2csv@latest
+
+# Every sheet becomes <workbook>_<sheet>.csv next to the input file
+xls2csv book.xls
+
+# List the sheets, then write one sheet to standard output
+xls2csv -list book.xls
+xls2csv -sheet 0 -out - book.xls
+
+# A named sheet to a directory, with a BOM so Excel opens the file directly
+xls2csv -sheet 汇总 -out out/ -bom book.xls
+
+# GBK output for a tool chain that expects it, without empty rows
+xls2csv -encoding gbk -skip-empty-rows -out gbk/ book.xls
+```
+
+| Option | Meaning |
+| --- | --- |
+| `-sheet name\|index` | Export one sheet, by exact name or zero based index; an exact name wins. Default: every sheet. |
+| `-out path` | Output directory; a `.csv` file for a single sheet; `-` for standard output. Default: the directory of the input file. |
+| `-encoding utf-8\|gbk` | Output encoding. `gb18030` is accepted too. Default `utf-8`. |
+| `-bom` | Prefix UTF-8 output with a BOM so Excel detects the encoding. UTF-8 only. |
+| `-skip-empty-rows` | Drop rows whose cells are all empty. |
+| `-charset name` | Charset of BIFF5/BIFF7 text that carries no CODEPAGE record, for example `gbk`. |
+| `-list` | Print the sheet names with their index and exit. |
+| `-q` | Do not report each written file. |
+
+The rules the output follows:
+
+* A field is quoted when it holds a comma, a double quote, a carriage return or a line feed, and inner quotes are doubled. A single empty field is written as `""`, because an empty line would read back as no record at all.
+* Rows run from the first to the last row record of the sheet. An empty row is written as empty fields so that row numbers match the sheet, unless `-skip-empty-rows` is given.
+* A sheet without cells still produces its file, with no rows in it; with `-bom` that file holds the BOM alone.
+* Numbers and dates are rendered by the format engine of the library (`Row.Col`), so their text is the text the reader returns; the command does not format cells on its own.
+* `-encoding gbk` writes a character GBK cannot hold as its substitute character instead of failing the whole export over one cell.
+* A sheet is read and written on its own, and the CSV is streamed through a 64 KB buffer, so memory does not grow with the number of rows. The library keeps a parsed sheet in memory after it is read (see *Known limitations*), so reach for `-sheet` when even one sheet is too large.
+* Exported files are named `<workbook>_<sheet>.csv`; characters a file system refuses become underscores.
+
+`-list` and the name form of `-sheet` use `WorkBook.SheetNames`, which reads the names without parsing the sheets.
+
 # Loading in a long running process
 
 A process that reloads a workbook on a timer, such as a scheduled import, keeps

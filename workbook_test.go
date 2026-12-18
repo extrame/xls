@@ -203,6 +203,30 @@ func TestCloseReleasesFile(t *testing.T) {
 	}
 }
 
+// SheetNames reports the names without reading the sheets, so naming the
+// sheets of a large workbook does not pull any of them into memory.
+func TestSheetNamesDoesNotParseSheets(t *testing.T) {
+	wb, err := Open("Table.xls", "utf-8")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer wb.Close()
+
+	names := wb.SheetNames()
+	if len(names) != wb.NumSheets() {
+		t.Fatalf("SheetNames returned %d names, want %d", len(names), wb.NumSheets())
+	}
+	if len(names) == 0 || names[0] == "" {
+		t.Fatalf("SheetNames = %v, want the name of the first sheet", names)
+	}
+	if wb.sheets[0].parsed {
+		t.Fatal("SheetNames parsed a sheet, want the names only")
+	}
+	if sheet := wb.GetSheet(0); sheet == nil || sheet.Name != names[0] {
+		t.Fatalf("GetSheet(0) does not match SheetNames[0] = %q", names[0])
+	}
+}
+
 // OpenReader does not own the reader, so Close leaves it to the caller.
 func TestCloseOfOpenReaderKeepsReaderOpen(t *testing.T) {
 	file, err := os.Open("Table.xls")

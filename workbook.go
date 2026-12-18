@@ -425,6 +425,17 @@ func (w *WorkBook) NumSheets() int {
 	return len(w.sheets)
 }
 
+// SheetNames returns the name of every sheet, in workbook order. Unlike
+// GetSheet it does not read the sheets, so naming the sheets of a large
+// workbook stays cheap and no sheet is pulled into memory.
+func (w *WorkBook) SheetNames() []string {
+	names := make([]string, len(w.sheets))
+	for i, sheet := range w.sheets {
+		names[i] = sheet.Name
+	}
+	return names
+}
+
 // helper function to read all cells from file
 // Notice: the max value is the limit of the max capacity of lines.
 // Warning: the helper function will need big memeory if file is large.
