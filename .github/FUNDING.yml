@@ -1,0 +1,4 @@
+# Channels for the "Sponsor" button at the top of the repository, only the ones
+# that are set up are enabled.
+# The Ko-fi page collects through PayPal, not Stripe.
+ko_fi: extrame
