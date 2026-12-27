@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type Format struct {
@@ -207,7 +208,7 @@ func formatNumber(value float64, format string) string {
 	}
 
 	text := renderSection(abs(value), section)
-	if negative && len(sections) < 2 && !strings.Contains(section, "-") {
+	if negative && len(sections) < 2 {
 		text = "-" + text
 	}
 	return text
@@ -247,12 +248,14 @@ func renderSection(value float64, section string) string {
 			}
 		case '\\':
 			if i+1 < len(section) {
-				i++
-				writeText(string(section[i]))
+				_, size := utf8.DecodeRuneInString(section[i+1:])
+				writeText(section[i+1 : i+1+size])
+				i += size
 			}
 		case '_', '*':
 			// Padding hints take one character and are not rendered.
-			i++
+			_, size := utf8.DecodeRuneInString(section[i+1:])
+			i += size
 		case '[':
 			j := strings.IndexByte(section[i:], ']')
 			if j < 0 {
@@ -263,6 +266,11 @@ func renderSection(value float64, section string) string {
 				if isElapsedTime(token) {
 					inPattern = true
 					pattern.WriteString(strings.ToLower(token))
+				} else if strings.HasPrefix(token, "$") {
+					// `[$€-407]` is a currency symbol and the locale it
+					// belongs to; `[$-409]` names only a locale.
+					symbol, _, _ := strings.Cut(token[1:], "-")
+					writeText(symbol)
 				}
 			}
 		case '#', '0', '?':
@@ -293,7 +301,10 @@ func renderSection(value float64, section string) string {
 				writeText(string(c))
 			}
 		default:
-			writeText(string(c))
+			// A literal such as the euro sign takes several bytes.
+			_, size := utf8.DecodeRuneInString(section[i:])
+			writeText(section[i : i+size])
+			i += size - 1
 		}
 	}
 
